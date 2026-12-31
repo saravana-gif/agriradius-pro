@@ -191,7 +191,7 @@ def _chosen_land():
         return None
     p = shape(pick["outline"]).representative_point()
     return {"lat": p.y, "lon": p.x, "outline": pick["outline"],
-            "around": sn.as_geojson(near_selection(p.y, p.x)),
+            "around": sn.as_geojson(near_selection(p.y, p.x, wait=True)),
             "label": f"Sy. {pick['survey_no']}, {pick['name']}"}
 
 

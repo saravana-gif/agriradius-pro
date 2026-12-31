@@ -130,6 +130,23 @@ def _render_map(engine):
             st.session_state.map_zoom = map_data["zoom"]
 
 
+def _untouched(map_data, lat, lon):
+    """True while the survey map has not reported its view yet: until
+    then st_folium answers with the fixed start, not what is on screen."""
+    c = (map_data or {}).get("center") or {}
+    return (c.get("lat"), c.get("lng"), map_data.get("zoom")) == (
+        lat, lon, 11) if map_data else True
+
+
+def _keep_view(map_data):
+    if map_data:
+        c = map_data.get("center")
+        if c and "lat" in c and "lng" in c:
+            st.session_state.map_center = [c["lat"], c["lng"]]
+        if map_data.get("zoom") is not None:
+            st.session_state.map_zoom = map_data["zoom"]
+
+
 def _show_survey_numbers():
     """Ticks the layer's box, and opens the land last clicked. Run as a
     callback, so the box stays the layer's only switch."""
@@ -226,13 +243,17 @@ def mapview():
     center = st.session_state.get("map_center", [lat, lon])
     zoom = int(st.session_state.get("map_zoom", 11))
 
+    # The survey layer starts the map at a fixed view and moves it from
+    # outside: a new start would rebuild the map and lose clicks.
+    survey_on = bool(vis.get("survey_numbers"))
     engine = MapEngine(
         lat,
         lon,
-        zoom=zoom,
+        zoom=11 if survey_on else zoom,
         basemap=st.session_state.basemap,
-        center=center,
+        center=None if survey_on else center,
     )
+    survey_map = {}
 
     mode = st.session_state.get("mode", "Area (radius)")
 
@@ -670,6 +691,7 @@ def mapview():
             st.warning(f"Could not load the coconut survey layer: {e}")
 
     land = []
+    finding = st.empty()        # seen above the map while numbers load
     if vis.get("survey_numbers"):
 
         # Only the few numbers around the selection: more cannot be read,
@@ -683,7 +705,12 @@ def mapview():
             gj = sn.as_geojson(land)
             # Yellow is lost on a pale street map; the chosen land is not
             # filled, so the layer under it keeps its true colour.
-            sp.add_land(engine.map, gj, fill=0, line=(
+            import folium
+            group = folium.FeatureGroup()
+            sp.watch(engine.map)
+            survey_map = {"feature_group_to_add": group,
+                          "center": tuple(center), "zoom": zoom}
+            sp.add_land(group, gj, fill=0, land=land, line=(
                 "#ffd54f" if "atellite" in st.session_state.basemap
                 or "ybrid" in st.session_state.basemap else "#212721"))
             st.caption(
@@ -691,7 +718,9 @@ def mapview():
                 "selection. Click any land outside a town to move there. "
                 + sn.DISCLAIMER)
             sp.message()
-            if not land and not st.session_state.get("sv_tn"):
+            if not land and not st.session_state.get("sv_tn") and \
+                    not sp.neighbours_pending(st.session_state.lat,
+                                              st.session_state.lon):
                 st.info("No survey numbers found near this place. Click "
                         "farmland outside the town, or type a farm's "
                         "location in the sidebar.")
@@ -783,19 +812,18 @@ def mapview():
         height=650,
         returned_objects=["last_clicked", "center", "zoom"],
         key=f"map_{st.session_state.get('map_refresh', 0)}",
+        **survey_map,
     )
 
     # Capture the current view so changing a setting (opacity, layers)
     # keeps the same place instead of snapping back to the point.
-    if map_data:
-        c = map_data.get("center")
-        if c and "lat" in c and "lng" in c:
-            st.session_state.map_center = [c["lat"], c["lng"]]
-        if map_data.get("zoom") is not None:
-            st.session_state.map_zoom = map_data["zoom"]
+    if not (survey_on and _untouched(map_data, lat, lon)):
+        _keep_view(map_data)
 
     if vis.get("survey_numbers"):
         _tapped_land(map_data, land)
+        from ui import survey_page
+        survey_page.load_neighbours(lat, lon, finding)
 
     # Map click
     if (

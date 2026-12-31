@@ -523,14 +523,75 @@ def test_typed_location_is_a_selection():
     assert at.session_state.looked[-1] == (11.95, 76.9)
 
 
-def test_card_and_numbers_hide_when_zoomed_out(kgis, monkeypatch):
+def test_new_land_does_not_rebuild_the_map(kgis, monkeypatch):
+    """Clicks made while the map is rebuilt are lost, so new land goes in
+    a feature group and the map itself stays the same."""
+    import folium
+    from streamlit_folium import _get_map_string, generate_js_hash
+    from ui import survey_page as sp
+    monkeypatch.setattr(sp.st, "session_state", {})
+    land = sn.survey(sn.village_by_lgd(619832), "1")
+    hashes = set()
+    for rows in ([], [land]):
+        m, group = folium.Map(), folium.FeatureGroup()
+        sp.watch(m)
+        sp.add_land(group, sn.as_geojson(rows), land=rows)
+        hashes.add(generate_js_hash(_get_map_string(m), "k"))
+    assert len(hashes) == 1
+
+
+def test_first_click_keeps_the_view():
+    """st_folium reports the map's start until the map itself answers."""
+    from ui.mapview import _untouched
+    start = {"center": {"lat": 11.9, "lng": 76.9}, "zoom": 11}
+    assert _untouched(start, 11.9, 76.9) and _untouched(None, 11.9, 76.9)
+    assert not _untouched({**start, "zoom": 16}, 11.9, 76.9)
+
+
+def test_click_cut_short_by_a_rerun_is_not_lost(kgis, monkeypatch):
+    from ui import survey_page as sp
+
+    class State(dict):
+        __getattr__, __setattr__ = dict.get, dict.__setitem__
+    monkeypatch.setattr(sp.st, "session_state", State())
+    out = {"last_clicked": {"lat": 11.9, "lng": 76.9}}
+    assert sp.new_tap(out) == (11.9, 76.9)
+    assert sp.new_tap(out) == (11.9, 76.9)          # never looked up
+    sp.look_up(11.9, 76.9)
+    assert sp.new_tap(out) is None
+
+
+def test_card_is_ready_in_the_map_for_an_instant_click(kgis, monkeypatch):
     import folium
     from ui import survey_page as sp
-    monkeypatch.setattr(sp, "_land_card", lambda pick: "CARD")
-    monkeypatch.setattr(sp.st, "session_state", {
-        "sv_pick": sn.survey(sn.village_by_lgd(619832), "1")})
+    monkeypatch.setattr(sp.st, "session_state", {})
+    land = sn.survey(sn.village_by_lgd(619832), "1")
     m = folium.Map()
-    sp.add_land(m, sn.as_geojson([sn.survey(
-        sn.village_by_lgd(619832), "1")]))
+    sp.watch(m)
+    sp.add_land(m, sn.as_geojson([land]), land=[land])
     html = m.get_root().render()
-    assert html.index("CARD") < html.index("'.sylab,.sycard'")
+    assert "Survey no. 1" in html and "Finding the survey number" in html
+    assert "Directions" in html
+
+
+def test_neighbours_load_once_after_the_land_is_shown(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        import streamlit as st
+        from core import survey_numbers as sn
+        from ui import survey_page as sp
+        ss = st.session_state
+        ss.setdefault("asked", 0)
+        ss.setdefault("sv_center", (12.3, 76.1))
+        real = sp._load_near
+        sp._load_near = lambda *a: ss.update(asked=ss.asked + 1)
+        try:
+            holder = st.empty()
+            st.write("land")
+            sp.load_neighbours(12.3, 76.1, holder)
+        finally:
+            sp._load_near = real
+    at = AppTest.from_function(app).run()
+    at.run()
+    assert not at.exception and at.session_state.asked == 1

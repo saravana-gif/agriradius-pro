@@ -64,9 +64,11 @@ def look_up(lat, lon):
         with st.spinner("Finding the survey number..."):
             _select(sn.at_point(lat, lon))
         st.session_state.sv_point = (lat, lon)
+        st.session_state.sv_pending = st.session_state.sv_note = None
         return
     except sn.SurveyError as e:
         err = e
+    st.session_state.sv_pending = None
     st.session_state.sv_pick = None
     st.session_state.sv_tn = None
     st.session_state.sv_point = None
@@ -75,8 +77,9 @@ def look_up(lat, lon):
     if isinstance(err, sn.OutsideKarnataka) and _in_tamil_nadu(lat, lon):
         st.session_state.sv_tn = {"lat": lat, "lon": lon,
                                   "village": _near_village(lat, lon)}
+        st.session_state.sv_note = None
     else:
-        st.session_state.sv_msg = str(err)
+        st.session_state.sv_msg = st.session_state.sv_note = str(err)
 
 
 def _in_tamil_nadu(lat, lon):
@@ -222,37 +225,108 @@ def _add_labels(m, features):
                  f"pointer-events:none'>{no}</div>")).add_to(m)
 
 
-def _hide_when_far(m):
-    """Numbers and the card are unreadable zoomed out, so hide them.
-    Add this last: it only sees what is already on the map."""
+def watch(m):
+    """The map's own part: a card the instant land is clicked, as Google
+    Maps does, and no numbers or card when too far out to read them.
+    The land itself comes from add_land, which can change without the
+    map being rebuilt - a click during a rebuild would be lost."""
     from branca.element import MacroElement
     from jinja2 import Template
     macro = MacroElement()
+    macro.wait = _CARD + "Finding the survey number...</div>"
     macro._template = Template("""
         {% macro script(this, kwargs) %}
         (function(){
             var map = {{ this._parent.get_name() }};
-            function upd(){
+            var shown = null;
+            function inRing(x, y, r){
+                var c = false;
+                for (var i = 0, j = r.length - 1; i < r.length; j = i++)
+                    if ((r[i][1] > y) != (r[j][1] > y) &&
+                        x < (r[j][0] - r[i][0]) * (y - r[i][1]) /
+                            (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+                return c;
+            }
+            function near(){
                 var on = map.getZoom() >= 16;
                 map.getContainer().querySelectorAll('.sylab,.sycard').forEach(
                     function(e){ e.style.display = on ? '' : 'none';
                                  e.style.pointerEvents = 'none'; });
             }
-            map.on('zoomend', upd);
-            map.whenReady(upd);
+            window.landDrawn = function(tap){
+                near();
+                if (!shown) return;
+                var at = shown.getLatLng();
+                if (tap && Math.abs(at.lat - tap[0]) < 2e-6 &&
+                        Math.abs(at.lng - tap[1]) < 2e-6){
+                    map.removeLayer(shown);
+                    shown = null;
+                } else      // clicked again meanwhile: keep the newer card
+                    map.getContainer().querySelectorAll('.sycard').forEach(
+                        function(n){ n.style.display = 'none'; });
+            };
+            map.on('zoomend', near);
+            map.on('click', function(e){
+                var hit = (window.landCards || []).find(function(l){
+                    return l.rings.some(function(p){
+                        return p.filter(function(r){
+                            return inRing(e.latlng.lng, e.latlng.lat, r);
+                        }).length % 2 == 1; }); });
+                map.getContainer().querySelectorAll('.sycard').forEach(
+                    function(n){ n.style.display = 'none'; });
+                if (shown) map.removeLayer(shown);
+                shown = L.marker(e.latlng, {interactive: false,
+                    icon: L.divIcon({iconSize: [0, 0], className: 'sytap',
+                        html: hit ? hit.card : {{ this.wait | tojson }}})
+                }).addTo(map);
+            });
         })();
         {% endmacro %}""")
     m.add_child(macro)
 
 
-def _land_card(pick):
+def _cards(m, land):
+    """Hand the drawn land and its cards to watch()'s click."""
+    from branca.element import MacroElement
+    from jinja2 import Template
+    macro = MacroElement()
+    macro.land = [{"rings": r["outline"]["coordinates"]
+                   if r["outline"]["type"] == "MultiPolygon"
+                   else [r["outline"]["coordinates"]],
+                   "card": _land_card(r)} for r in land]
+    macro.tap = st.session_state.get("sv_tap")
+    macro._template = Template("""
+        {% macro script(this, kwargs) %}
+        window.landCards = {{ this.land | tojson }};
+        setTimeout(function(){
+            if (window.landDrawn) window.landDrawn({{ this.tap | tojson }});
+        }, 0);
+        {% endmacro %}""")
+    m.add_child(macro)
+
+
+def _middle(land):
+    from shapely.geometry import shape
+    p = shape(land["outline"]).representative_point()
+    return p.y, p.x
+
+
+_CARD = ("<div style='position:absolute;bottom:42px;left:0;"
+         "transform:translateX(-50%);width:max-content;max-width:240px;"
+         "padding:8px 12px;border-radius:8px;background:#fff;"
+         "box-shadow:0 1px 6px rgba(0,0,0,.45);pointer-events:none;"
+         "font:13px/1.45 sans-serif;color:#212721'>")
+
+
+def _land_card(pick, at=None):
     """The land's details as a card on the map. Names only for those
     allowed to read them. Escaped: the text was pasted in by people."""
     from html import escape
     from core.auth_gate import can_see_owner_details
     out = [f"<b>Survey no. {escape(str(pick['survey_no']))}</b>",
-           f"{escape(pick['name'])}, {escape(pick['taluk'])}",
-           f"{pick['acres']:.2f} acres mapped"]
+           f"{escape(pick['name'])}, {escape(pick['hobli'])} hobli",
+           f"{escape(pick['taluk'])} taluk",
+           f"<b>{pick['acres']:.2f} acres</b> mapped"]
     by = sn.newest(sn.owners(can_see_owner_details(),
                              kgis_id=pick["kgis_id"],
                              survey_no=pick["survey_no"]))
@@ -264,13 +338,15 @@ def _land_card(pick):
     if len(by) > POPUP_HISSAS:
         out.append(f"and {len(by) - POPUP_HISSAS} more hissas below")
     if not by:
-        out.append("Owner and hissa: see below the map")
-    return ("<div style='position:absolute;bottom:42px;left:0;"
-            "transform:translateX(-50%);width:max-content;max-width:240px;"
-            "padding:8px 12px;border-radius:8px;background:#fff;"
-            "box-shadow:0 1px 6px rgba(0,0,0,.45);pointer-events:none;"
-            "font:13px/1.45 sans-serif;color:#212721'>"
-            + "<br>".join(out) + "</div>")
+        out.append("Owner and hissa: not saved yet")
+    lat, lon = at or _middle(pick)
+    # The link takes the click; the rest of the card lets it through.
+    out.append(
+        "<a style='pointer-events:auto;color:#212721;font-weight:700' "
+        "onclick='event.stopPropagation()' target='_blank' rel='noopener' "
+        "href='https://www.google.com/maps/dir/?api=1&destination="
+        f"{lat:.6f},{lon:.6f}'>Directions</a> &nbsp; Full details below")
+    return _CARD + "<br>".join(out) + "</div>"
 
 
 def saved_land(bounds):
@@ -287,17 +363,42 @@ def _load_near(lat, lon):
     sn.load_near(lat, lon)
 
 
-def near_selection(lat, lon):
+def _place(lat, lon):
+    lat, lon = selection() or (lat, lon)
+    return round(lat, 5), round(lon, 5)
+
+
+def neighbours_pending(lat, lon):
+    return not st.session_state.get("sv_tn") and \
+        _place(lat, lon) != st.session_state.get("sv_loaded")
+
+
+def load_neighbours(lat, lon, holder):
+    """Fetch what lies around the chosen land, after the land itself is
+    on screen: this takes 10 seconds or more in a new place."""
+    if not neighbours_pending(lat, lon):
+        return
+    place = _place(lat, lon)
+    try:
+        with holder.container():
+            _load_near(*place)
+    except sn.NoAnswer as e:
+        st.session_state.sv_msg = str(e)
+    st.session_state.sv_loaded = place
+    st.rerun()
+
+
+def near_selection(lat, lon, wait=False):
     """The few numbers around the place chosen, else around (lat, lon).
     The place itself may be a road or town land with no number."""
     if st.session_state.get("sv_tn"):
         return []                       # Tamil Nadu has no survey map
-    lat, lon = selection() or (lat, lon)
-    lat, lon = round(lat, 5), round(lon, 5)
-    try:
-        _load_near(lat, lon)
-    except sn.NoAnswer as e:
-        st.warning(str(e))
+    lat, lon = _place(lat, lon)
+    if wait:
+        try:
+            _load_near(lat, lon)
+        except sn.NoAnswer as e:
+            st.warning(str(e))
     return sn.near(lat, lon)
 
 
@@ -322,9 +423,9 @@ def near_table(rows):
     st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
 
 
-def add_land(m, gj, line="#ffd54f", fill=0.12):
-    """Draw survey numbers and the chosen land on a folium map. Nothing
-    here takes clicks, so a tap always reaches the map itself."""
+def add_land(m, gj, line="#ffd54f", fill=0.12, land=()):
+    """Draw survey numbers and the chosen land on a folium map or feature
+    group. Nothing here takes clicks, so a tap reaches the map itself."""
     import folium
     pick = st.session_state.get("sv_pick")
     tn = st.session_state.get("sv_tn")
@@ -348,17 +449,20 @@ def add_land(m, gj, line="#ffd54f", fill=0.12):
              "geometry": pick["outline"]}, interactive=False,
             style_function=lambda f: {"color": "#ff3d00", "weight": 4,
                                       "fillOpacity": fill}).add_to(m)
-        at = st.session_state.get("sv_point")
-        if not at:
-            from shapely.geometry import shape
-            p = shape(pick["outline"]).representative_point()
-            at = (p.y, p.x)
+        at = st.session_state.get("sv_point") or _middle(pick)
         folium.Marker(at, icon=brand.pin(), interactive=False).add_to(m)
         # A marker, not a Leaflet popup: a popup opened before the map
         # moves to the land stays behind at the old place.
         folium.Marker(at, interactive=False, icon=folium.DivIcon(
             icon_size=(0, 0), class_name="sycard",
-            html=_land_card(pick))).add_to(m)
+            html=_land_card(pick, at))).add_to(m)
+    elif st.session_state.get("sv_note") and selection():
+        # Say on the map itself why this spot opened nothing.
+        from html import escape
+        folium.Marker(selection(), interactive=False, icon=folium.DivIcon(
+            icon_size=(0, 0), class_name="sycard",
+            html=_CARD + escape(st.session_state.sv_note)
+            + "</div>")).add_to(m)
     if tn:
         folium.Marker([tn["lat"], tn["lon"]], interactive=False,
                       icon=brand.pin()).add_to(m)
@@ -367,7 +471,7 @@ def add_land(m, gj, line="#ffd54f", fill=0.12):
             [p["lat"], p["lon"]], radius=6, color="#00e5ff", fill=True,
             tooltip=f"Sy. {p['survey_no']}"
                     f"{'/' + p['hissa'] if p['hissa'] else ''}").add_to(m)
-    _hide_when_far(m)
+    _cards(m, land)
 
 
 def new_tap(out):
@@ -377,9 +481,11 @@ def new_tap(out):
     if not c:
         return None
     tap = (round(c["lat"], 6), round(c["lng"], 6))
-    if tap == st.session_state.get("sv_tap"):
+    # Pending until looked up: a click cut short by a rerun is not lost.
+    if tap == st.session_state.get("sv_tap") and \
+            tap != st.session_state.get("sv_pending"):
         return None
-    st.session_state.sv_tap = tap
+    st.session_state.sv_tap = st.session_state.sv_pending = tap
     return tap
 
 
@@ -391,22 +497,27 @@ def _whole_village():
 
 
 def _map():
+    import folium
     from streamlit_folium import st_folium
     from ui.map_engine import MapEngine
 
     lat, lon = st.session_state.get("sv_center", START)
-    engine = MapEngine(lat, lon, zoom=st.session_state.get("sv_zoom", 13),
-                       basemap="Satellite")
-    m = engine.map
+    # A fixed start: the view is moved below, without a rebuild.
+    m = MapEngine(*START, zoom=13, basemap="Satellite").map
+    watch(m)
+    group = folium.FeatureGroup()
     pad = 0.03
+    land = []
     if selection() and not _whole_village():
-        gj = sn.as_geojson(near_selection(lat, lon))
+        land = near_selection(lat, lon)
+        gj = sn.as_geojson(land)
         total = len(gj["features"]) if gj else 0
     else:
         gj, total = saved_land((lon - pad, lat - pad, lon + pad, lat + pad))
-    add_land(m, gj)
+    add_land(group, gj, land=land)
 
     out = st_folium(m, height=460, use_container_width=True,
+                    feature_group_to_add=group,
                     center=(lat, lon),
                     zoom=st.session_state.get("sv_zoom", 13),
                     returned_objects=["last_clicked"], key="sv_map")
@@ -730,7 +841,10 @@ def survey_page():
     _paste()
     with st.expander("Search by village and survey number"):
         _search()
+    holder = st.empty()
     _map()
     details()
+    if selection() and not _whole_village():
+        load_neighbours(*selection(), holder)
     st.divider()
     st.caption(sn.DISCLAIMER)

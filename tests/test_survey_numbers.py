@@ -462,11 +462,11 @@ def _square(no, lat, lon, half=0.0005):
 
 def test_only_the_nearest_numbers_are_shown(kgis):
     sn.village_by_lgd(619832)
-    sn._save_surveys([_square(n, 11.5, 76.5 + n * 0.0011)
-                      for n in range(15)][::-1])
+    sn._save_surveys([_square(n, 11.5, 76.5 + n * 0.00101)
+                      for n in range(25)][::-1])
     rows = sn.near(11.5, 76.5)
-    assert [r["survey_no"] for r in rows] == [str(n) for n in range(10)]
-    assert len(sn.as_geojson(rows)["features"]) == 10
+    assert [r["survey_no"] for r in rows] == [str(n) for n in range(20)]
+    assert len(sn.as_geojson(rows)["features"]) == 20
     assert sn.as_geojson([]) is None
     assert sn.near(12.5, 76.5) == []
 
@@ -481,7 +481,7 @@ def test_neighbours_load_gently(monkeypatch):
         return {"kgis_id": "1", "survey_no": str(len(asked))}
     monkeypatch.setattr(sn, "at_point", land)
     sn.load_near(11.9, 76.9)
-    assert len(asked) <= 25
+    assert len(asked) <= 61
 
     def outside(lat, lon):
         asked.append(1)

@@ -318,9 +318,9 @@ def at_point(lat, lon):
     return survey(village_by_lgd(j.get("LGD_VillageCode")), m.group(1))
 
 
-NEAR = 10               # the owner's limit: more cannot be read on a map
+NEAR = 20               # the owner's limit: more cannot be read on a map
 # Metres out and points per ring. Farm numbers here are 100-300 m wide.
-RINGS = ((120, 6), (260, 8), (450, 10))
+RINGS = ((70, 6), (150, 10), (260, 12), (400, 14), (560, 18))
 
 
 def _around(lat, lon, metres, n):
@@ -353,7 +353,7 @@ def near(lat, lon, limit=NEAR):
 
 def load_near(lat, lon, limit=NEAR):
     """Ask K-GIS what lies around a point until `limit` numbers are
-    known. At most 25 small questions, and none for land already saved."""
+    known. At most 61 small questions, and none for land already saved."""
     seen = set()
 
     def ask(p):

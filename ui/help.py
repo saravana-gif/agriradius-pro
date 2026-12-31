@@ -270,6 +270,6 @@ def _show_guide():
 
 def help_button():
     """A sidebar button that opens the guide as a pop-up."""
-    if st.button("❔ How to use this app", use_container_width=True,
+    if st.button("❔ How to use this app", width="stretch",
                  key="help_btn"):
         _show_guide()

@@ -109,7 +109,7 @@ def coconut_survey_panel():
             st.markdown("**Villages ranked by recorded coconut land**")
             df = pd.DataFrame(rows)
             df.insert(0, "rank", range(1, len(df) + 1))
-            st.dataframe(df, use_container_width=True,
+            st.dataframe(df, width="stretch",
                          hide_index=True, height=360)
 
         st.caption(

@@ -363,6 +363,15 @@ def _villages_tab():
     )
 
 
+# Same colours as the Dynamic World map legend (ui/layer_manager.py).
+LAND_COVER_COLORS = {
+    "Water": "#419bdf", "Trees": "#397d49", "Grass": "#88b053",
+    "Flooded Vegetation": "#7a87c6", "Agriculture": "#ff00ff",
+    "Shrub/Scrub": "#dfc35a", "Built-up": "#c4281b",
+    "Bare Ground": "#a59b8f",
+}
+
+
 def _charts_tab(df):
 
     if df is None:
@@ -376,7 +385,9 @@ def _charts_tab(df):
             df,
             values="Area (acres)",
             names="Land Cover",
-            title="Land Cover Distribution"
+            color="Land Cover",
+            color_discrete_map=LAND_COVER_COLORS,
+            title="Land cover distribution"
         )
         st.plotly_chart(fig, width="stretch")
 
@@ -385,8 +396,11 @@ def _charts_tab(df):
             df,
             x="Land Cover",
             y="Area (acres)",
-            title="Area by Land Cover"
+            color="Land Cover",
+            color_discrete_map=LAND_COVER_COLORS,
+            title="Area by land cover"
         )
+        fig2.update_layout(showlegend=False)
         st.plotly_chart(fig2, width="stretch")
 
 

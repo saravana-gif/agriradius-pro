@@ -131,7 +131,8 @@ Access** panel (owners only). Add someone by **email + role**, change a
 role from the dropdown, or **Remove** them — all written to the shared
 Google Sheet (`Users` tab), so it persists across restarts.
 
-Roles: **owner** (full + user admin), **analyst** (full app), **viewer**
+Roles: **owner** (full + user admin), **manager** (full app + the land
+owners' names staff save), **analyst** (full app), **viewer**
 (read-only). You can't remove yourself (prevents lock-out).
 
 ---

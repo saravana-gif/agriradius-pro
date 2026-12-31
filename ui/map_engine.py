@@ -88,17 +88,18 @@ class MapEngine:
             ).add_to(self.map)
         return self
 
-    def add_marker(self, tooltip="Selected Location"):
+    def add_marker(self, tooltip="Selected Location", clickable=True):
 
         folium.Marker(
             [self.lat, self.lon],
-            tooltip=tooltip,
+            tooltip=tooltip if clickable else None,
+            interactive=clickable,
             icon=brand.pin()
         ).add_to(self.map)
 
         return self
 
-    def add_buffer(self, radius_km, color="green", fill_opacity=0.2):
+    def add_buffer(self, radius_km, color=brand.SUNSET, fill_opacity=0.08):
 
         folium.Circle(
             location=[self.lat, self.lon],

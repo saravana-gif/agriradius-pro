@@ -4,6 +4,8 @@ from streamlit_folium import st_folium
 from gee.tiles import fresh_tile_url
 from ui.map_engine import MapEngine
 
+LAND_ZOOM = 16          # close enough to see one survey number
+
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=4)
 def _district_gdf(state_key, district):
@@ -128,6 +130,72 @@ def _render_map(engine):
             st.session_state.map_zoom = map_data["zoom"]
 
 
+def _untouched(map_data, lat, lon):
+    """True while the survey map has not reported its view yet: until
+    then st_folium answers with the fixed start, not what is on screen."""
+    c = (map_data or {}).get("center") or {}
+    return (c.get("lat"), c.get("lng"), map_data.get("zoom")) == (
+        lat, lon, 11) if map_data else True
+
+
+def _keep_view(map_data):
+    if map_data:
+        c = map_data.get("center")
+        if c and "lat" in c and "lng" in c:
+            st.session_state.map_center = [c["lat"], c["lng"]]
+        if map_data.get("zoom") is not None:
+            st.session_state.map_zoom = map_data["zoom"]
+
+
+def _show_survey_numbers():
+    """Ticks the layer's box, and opens the land last clicked. Run as a
+    callback, so the box stays the layer's only switch."""
+    from ui.survey_page import new_tap
+    st.session_state["layer_survey_numbers"] = True
+    st.session_state.sv_go = new_tap(st.session_state.get(
+        f"map_{st.session_state.get('map_refresh', 0)}"))
+
+
+def _follow_location(sp):
+    """A place searched or typed in the sidebar is a selection too."""
+    here = (st.session_state.lat, st.session_state.lon)
+    before = st.session_state.get("sv_followed")
+    st.session_state.sv_followed = here
+    go = st.session_state.pop("sv_go", None)
+    if go:
+        sp.look_up(*go)
+    elif before != here and (before or not sp.selection()):
+        sp.look_up(*here)
+    # Ticking the layer or choosing a place moves the map there: from
+    # further out the borders and numbers are too small to see.
+    at = sp.selection()
+    if at != st.session_state.get("sv_shown"):
+        st.session_state.sv_shown = at
+        st.session_state.map_center = list(at)
+        st.session_state.map_zoom = max(
+            LAND_ZOOM, st.session_state.get("map_zoom") or 0)
+
+
+def _tapped_land(map_data, land=()):
+    """Look up a new click, then show the chosen land under the map."""
+    from ui import survey_page as sp
+    tap = sp.new_tap(map_data)
+    if tap:
+        sp.look_up(*tap)
+        if st.session_state.input_method == "Map Click":
+            st.session_state.lat, st.session_state.lon = tap
+            st.session_state.sv_followed = tap
+        if (st.session_state.get("map_zoom") or 0) >= LAND_ZOOM:
+            st.session_state.sv_shown = sp.selection()  # leave the view
+        st.rerun()
+    sp.near_table(land)
+    if sp.details(whole_village=False):
+        if st.button("✖ Close land details"):
+            st.session_state.sv_pick = st.session_state.sv_tn = None
+            st.rerun()
+        st.divider()
+
+
 def mapview():
 
     vis = st.session_state.layer_visibility
@@ -142,6 +210,12 @@ def mapview():
         help="Compare shows every ticked overlay layer in its own panel "
              "with synced or independent zoom and a full-screen option.",
     )
+    if not vis.get("survey_numbers") and st.session_state.get(
+            "mode", "Area (radius)") == "Area (radius)":
+        st.button("🧾 Show survey numbers and land borders",
+                  type="primary", on_click=_show_survey_numbers,
+                  help="Click land on the map first to open that land. "
+                       "Untick the layer in the sidebar to hide it.")
     if view_mode == "Compare layers (grid)":
         from ui.multimap import multimap_view
         multimap_view()
@@ -159,16 +233,27 @@ def mapview():
         st.session_state.map_anchor = anchor
         st.session_state.map_center = [lat, lon]
 
+    if vis.get("survey_numbers") and st.session_state.get(
+            "mode", "Area (radius)") == "Area (radius)":
+        from ui import survey_page
+        _follow_location(survey_page)       # may zoom in: before the map
+    else:
+        st.session_state.sv_shown = None
+
     center = st.session_state.get("map_center", [lat, lon])
     zoom = int(st.session_state.get("map_zoom", 11))
 
+    # The survey layer starts the map at a fixed view and moves it from
+    # outside: a new start would rebuild the map and lose clicks.
+    survey_on = bool(vis.get("survey_numbers"))
     engine = MapEngine(
         lat,
         lon,
-        zoom=zoom,
+        zoom=11 if survey_on else zoom,
         basemap=st.session_state.basemap,
-        center=center,
+        center=None if survey_on else center,
     )
+    survey_map = {}
 
     mode = st.session_state.get("mode", "Area (radius)")
 
@@ -180,7 +265,8 @@ def mapview():
         return
 
     if vis.get("marker"):
-        engine.add_marker()
+        # Under the survey layer the pin must let the click through.
+        engine.add_marker(clickable=not vis.get("survey_numbers"))
 
     # The buffer circle only makes sense in Area mode.
     if vis.get("buffer") and \
@@ -214,7 +300,9 @@ def mapview():
                 gdf = gdf.head(MAX_VILLAGES)
             engine.add_villages(
                 gdf,
-                popup_fields=["vilname11", "sdtname", "dtname", "stname"],
+                # A popup swallows the click the survey layer needs.
+                popup_fields=None if vis.get("survey_numbers") else [
+                    "vilname11", "sdtname", "dtname", "stname"],
                 popup_aliases=["Village", "Taluk", "District", "State"],
             )
         except Exception as e:
@@ -602,27 +690,40 @@ def mapview():
         except Exception as e:
             st.warning(f"Could not load the coconut survey layer: {e}")
 
+    land = []
+    finding = st.empty()        # seen above the map while numbers load
     if vis.get("survey_numbers"):
 
-        # Draws only what is already saved: the map never sweeps K-GIS.
+        # Only the few numbers around the selection: more cannot be read,
+        # and the map must never sweep K-GIS.
         try:
             from core import survey_numbers as sn
-            from core.field_boundaries import _bbox
+            from ui import survey_page as sp
 
-            gj, total = sn.geojson(bounds=_bbox(
-                float(st.session_state.lat), float(st.session_state.lon),
-                float(st.session_state.get("radius", 10))))
-            if gj:
-                engine.add_choropleth(
-                    gj, "Survey numbers", fill_opacity=0.08,
-                    tooltip_aliases=["Survey number", "Extent"])
-                st.caption(
-                    f"{len(gj['features']):,} of {total:,} saved survey "
-                    f"numbers drawn. {sn.DISCLAIMER}")
-            else:
-                st.caption("No survey numbers opened in this area yet.")
-            st.page_link("pages/3_Survey_numbers.py",
-                         label="Open the Survey numbers page", icon="🧾")
+            land = sp.near_selection(float(st.session_state.lat),
+                                     float(st.session_state.lon))
+            gj = sn.as_geojson(land)
+            # Yellow is lost on a pale street map; the chosen land is not
+            # filled, so the layer under it keeps its true colour.
+            import folium
+            group = folium.FeatureGroup()
+            sp.watch(engine.map)
+            survey_map = {"feature_group_to_add": group,
+                          "center": tuple(center), "zoom": zoom}
+            sp.add_land(group, gj, fill=0, land=land, line=(
+                "#ffd54f" if "atellite" in st.session_state.basemap
+                or "ybrid" in st.session_state.basemap else "#212721"))
+            st.caption(
+                f"Shows the {sn.NEAR} survey numbers nearest to your "
+                "selection. Click any land outside a town to move there. "
+                + sn.DISCLAIMER)
+            sp.message()
+            if not land and not st.session_state.get("sv_tn") and \
+                    not sp.neighbours_pending(st.session_state.lat,
+                                              st.session_state.lon):
+                st.info("No survey numbers found near this place. Click "
+                        "farmland outside the town, or type a farm's "
+                        "location in the sidebar.")
         except Exception as e:
             st.warning(f"Could not load the survey numbers layer: {e}")
 
@@ -711,16 +812,18 @@ def mapview():
         height=650,
         returned_objects=["last_clicked", "center", "zoom"],
         key=f"map_{st.session_state.get('map_refresh', 0)}",
+        **survey_map,
     )
 
     # Capture the current view so changing a setting (opacity, layers)
     # keeps the same place instead of snapping back to the point.
-    if map_data:
-        c = map_data.get("center")
-        if c and "lat" in c and "lng" in c:
-            st.session_state.map_center = [c["lat"], c["lng"]]
-        if map_data.get("zoom") is not None:
-            st.session_state.map_zoom = map_data["zoom"]
+    if not (survey_on and _untouched(map_data, lat, lon)):
+        _keep_view(map_data)
+
+    if vis.get("survey_numbers"):
+        _tapped_land(map_data, land)
+        from ui import survey_page
+        survey_page.load_neighbours(lat, lon, finding)
 
     # Map click
     if (

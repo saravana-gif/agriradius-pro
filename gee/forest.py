@@ -75,6 +75,13 @@ def forest_mask():
     measured only 256,655 ac of forest in total. You cannot subtract
     more forest than exists; the subtraction was deleting the layer,
     not measuring it.
+
+    Still V3 on purpose, although V4 is out (Sept 2026). Checked
+    2026-12-31 on 5 km circles: V4 raises forest from 12% to 55% near
+    Madikeri and 27% to 66% near Siddapura, and WRI Natural Lands calls
+    most of the added area not natural - very likely shade coffee.
+    Subtracting it would delete real plantations. Move to V4 only after
+    checking against ground truth there.
     """
     return ee.Image("JRC/GFC2020/V3").select("Map").eq(1).unmask(0)
 

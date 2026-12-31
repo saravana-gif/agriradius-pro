@@ -21,7 +21,9 @@ import pandas as pd
 
 from config import PROJECT_ROOT
 
-ROLES = ("owner", "analyst", "viewer")
+ROLES = ("owner", "manager", "analyst", "viewer")
+# Who may read the land owners' names staff save.
+OWNER_DETAILS_ROLES = ("owner", "manager")
 
 USERS_SHEET = "Users"
 USERS_COLUMNS = ["email", "name", "role", "active", "added_at"]
@@ -123,6 +125,13 @@ def get(email):
         if r["email"] == email and r["active"]:
             return dict(r)
     return None
+
+
+def is_disabled(email):
+    """True if an admin switched this address off. get() returns None
+    both for these and for people who were never listed."""
+    email = _clean(email)
+    return any(r["email"] == email and not r["active"] for r in _load())
 
 
 def list_all():

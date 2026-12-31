@@ -4,6 +4,7 @@ All application-wide constants live here. Do not hardcode paths or
 credentials elsewhere in the codebase.
 """
 
+from datetime import date
 from pathlib import Path
 
 # --- Google Earth Engine ---
@@ -30,5 +31,7 @@ DEFAULT_RADIUS_KM = 10
 # phenology, so a partial current year makes their layers read empty.
 # The current year is still selectable for current-season classifier
 # work (field_calib.py), just not the default.
-DEFAULT_YEAR = 2025
-AVAILABLE_YEARS = [2025, 2024, 2023, 2026]
+# Worked out from the date so nobody has to edit this each January.
+_THIS_YEAR = date.today().year
+DEFAULT_YEAR = _THIS_YEAR - 1
+AVAILABLE_YEARS = [*range(DEFAULT_YEAR, 2022, -1), _THIS_YEAR]

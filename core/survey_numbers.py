@@ -61,6 +61,9 @@ TN_VIEWER_URL = "https://tngis.tn.gov.in/apps/gi_viewer/"
 DISCLAIMER = ("Source: K-GIS (KSRSAC). For guidance only - not a legal "
               "boundary. Non-commercial use.")
 
+RTC_COLUMNS = ("restriction", "court_stay", "conversion", "mutation",
+               "period")
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS village (
     kgis_id   TEXT PRIMARY KEY,
@@ -88,11 +91,26 @@ CREATE TABLE IF NOT EXISTS staff_label (
     village   TEXT, state TEXT, lat REAL, lon REAL,
     officer   TEXT, saved_at TEXT NOT NULL
 );
+-- Typed in by staff from the RTC. PERSONAL DATA: read it only through
+-- owners(), which limits who sees what.
+CREATE TABLE IF NOT EXISTS owner_record (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    kgis_id   TEXT, survey_no TEXT NOT NULL,
+    hissa     TEXT NOT NULL DEFAULT '',
+    owner     TEXT NOT NULL,
+    extent    TEXT, land_type TEXT, note TEXT,
+    village   TEXT, state TEXT, lat REAL, lon REAL,
+    officer   TEXT NOT NULL, saved_at TEXT NOT NULL
+);
 """
 
 
 class SurveyError(Exception):
     """A message fit to show to staff."""
+
+
+class NoAnswer(SurveyError):
+    """The K-GIS server is down or slow."""
 
 
 class OutsideKarnataka(SurveyError):
@@ -111,6 +129,12 @@ def _db():
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(_SCHEMA)
+        have = {r["name"] for r in
+                con.execute("PRAGMA table_info(owner_record)")}
+        for col in RTC_COLUMNS:         # added after the first release
+            if col not in have:
+                con.execute(f"ALTER TABLE owner_record ADD COLUMN {col} "
+                            "TEXT")
         with con:
             yield con
 
@@ -130,7 +154,7 @@ def _get(path, params=None):
         r.raise_for_status()
         return r.json()
     except (requests.RequestException, ValueError) as e:
-        raise SurveyError(
+        raise NoAnswer(
             "The K-GIS server did not answer. Try again in a minute; "
             "places already opened still work.") from e
 
@@ -294,6 +318,65 @@ def at_point(lat, lon):
     return survey(village_by_lgd(j.get("LGD_VillageCode")), m.group(1))
 
 
+NEAR = 20               # the owner's limit: more cannot be read on a map
+# Metres out and points per ring. Farm numbers here are 100-300 m wide.
+RINGS = ((70, 6), (150, 10), (260, 12), (400, 14), (560, 18))
+
+
+def _around(lat, lon, metres, n):
+    from math import cos, pi, radians, sin
+    for i in range(n):
+        a = 2 * pi * i / n
+        yield (lat + metres * sin(a) / 110574,
+               lon + metres * cos(a) / (111320 * cos(radians(lat))))
+
+
+def near(lat, lon, limit=NEAR):
+    """The saved survey numbers closest to a point, nearest first."""
+    from math import cos, radians
+    from shapely.affinity import scale
+    from shapely.geometry import Point, shape
+    box = 0.02                                          # about 2 km
+    with _db() as con:
+        rows = con.execute(
+            "SELECT s.*, v.name, v.hobli, v.taluk, v.district FROM survey "
+            "s JOIN village v USING (kgis_id) WHERE found=1 AND minx<=? "
+            "AND maxx>=? AND miny<=? AND maxy>=?",
+            (lon + box, lon - box, lat + box, lat - box)).fetchall()
+    kx, at = cos(radians(lat)), Point(lon, lat)
+
+    def far(r):
+        g = shape(json.loads(r["outline"]))
+        return scale(g, kx, 1, origin=(lon, lat)).distance(at)
+    return [_out(r) for r in sorted(rows, key=far)[:limit]]
+
+
+def load_near(lat, lon, limit=NEAR):
+    """Ask K-GIS what lies around a point until `limit` numbers are
+    known. At most 61 small questions, and none for land already saved."""
+    seen = set()
+
+    def ask(p):
+        try:
+            s = at_point(*p)
+            return s["kgis_id"], s["survey_no"]
+        except NoAnswer:
+            raise
+        except OutsideKarnataka:
+            return "outside"
+        except SurveyError:
+            return None                 # road, tank or town: no number
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for ring in (((0, 1),) + RINGS):
+            hits = set(pool.map(ask, _around(lat, lon, *ring)))
+            if hits == {"outside"}:
+                break
+            seen |= hits - {None, "outside"}
+            if len(seen) >= limit:
+                break
+
+
 def load_village(village, progress=None):
     """Read every survey number of ONE village. Returns count found.
 
@@ -349,28 +432,40 @@ def geojson(bounds=None, kgis_id=None, limit=4000):
         args += [bounds[0], bounds[2], bounds[1], bounds[3]]
     with _db() as con:
         rows = con.execute(sql, args).fetchall()
-    feats = [{"type": "Feature", "geometry": json.loads(r["outline"]),
+    return as_geojson(rows[:limit]), len(rows)
+
+
+def as_geojson(rows):
+    """Survey rows -> GeoJSON for the maps, or None."""
+    feats = [{"type": "Feature", "geometry": (
+                  json.loads(r["outline"]) if isinstance(r["outline"], str)
+                  else r["outline"]),
               "properties": {"_fill": "#ffd54f",
                              "survey_no": r["survey_no"],
                              "district": f"{r['name']} - Sy. "
                                          f"{r['survey_no']}",
                              "val": f"{r['acres']:.2f} ac"}}
-             for r in rows[:limit]]
+             for r in rows]
     return ({"type": "FeatureCollection", "features": feats}
-            if feats else None), len(rows)
+            if feats else None)
 
 
 # ------------------------------------------------------------- staff labels
-def save_label(survey_no, hissa="", kgis_id=None, plot_key=None,
-               village="", state="Karnataka", lat=None, lon=None,
-               officer=""):
-    """Record what staff read from the official record."""
+def _clean_label(survey_no, hissa):
     survey_no = str(survey_no or "").strip()[:20]
     hissa = str(hissa or "").strip()[:20]
     ok = r"[\w/\-*. ]+"
     if not re.fullmatch(ok, survey_no) or (
             hissa and not re.fullmatch(ok, hissa)):
         raise SurveyError("Use only letters, numbers, / and - here.")
+    return survey_no, hissa
+
+
+def save_label(survey_no, hissa="", kgis_id=None, plot_key=None,
+               village="", state="Karnataka", lat=None, lon=None,
+               officer=""):
+    """Record what staff read from the official record."""
+    survey_no, hissa = _clean_label(survey_no, hissa)
     with _db() as con:
         con.execute(
             "INSERT INTO staff_label (kgis_id, survey_no, plot_key, hissa, "
@@ -395,3 +490,122 @@ def point_labels(state="Tamil Nadu"):
         return [dict(r) for r in con.execute(
             "SELECT * FROM staff_label WHERE state=? AND lat IS NOT NULL "
             "ORDER BY id", (state,))]
+
+
+# ------------------------------------------------------------ owner details
+SPOT_DEG = 0.0003       # ~30 m: "the same spot" where no map gives an id
+
+
+def save_owner(survey_no, hissa, owner, officer, extent="", land_type="",
+               note="", kgis_id=None, village="", state="Karnataka",
+               lat=None, lon=None):
+    """Keep what one officer read in the RTC for one hissa. Saving again
+    replaces that officer's entry; an empty name deletes it. Returns
+    "saved" or "deleted"."""
+    survey_no, hissa = _clean_label(survey_no, hissa)
+    officer = str(officer or "").strip().lower()
+    if not officer:
+        raise SurveyError("Sign in first, so the entry has a name on it.")
+    owner = str(owner or "").strip()[:200]
+    with _db() as con:
+        con.execute(
+            "DELETE FROM owner_record WHERE survey_no=? AND hissa=? AND "
+            "officer=? AND " + _PLACE,
+            (survey_no, hissa, officer, *_place(kgis_id, lat, lon)))
+        if not owner:
+            return "deleted"
+        con.execute(
+            "INSERT INTO owner_record (kgis_id, survey_no, hissa, owner, "
+            "extent, land_type, note, village, state, lat, lon, officer, "
+            "saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (None if kgis_id is None else str(kgis_id), survey_no, hissa,
+             owner, str(extent or "").strip()[:40], land_type,
+             str(note or "").strip()[:300], village, state, lat, lon,
+             officer, _now()))
+    return "saved"
+
+
+def save_rtc(text, pick, officer, lat=None, lon=None):
+    """Save every owner in a pasted Bhoomi page. Returns the hissa label.
+
+    Refuses a page for other land than `pick`: a name on the wrong land
+    is worse than none."""
+    from core import bhoomi_text as bt
+    try:
+        r = bt.parse(text)
+    except bt.NotBhoomi as e:
+        raise SurveyError(str(e)) from e
+    if (clean_number(r["survey_no"]) != str(pick["survey_no"])
+            or not bt.same_village(r["village"], pick["name"])):
+        raise SurveyError(
+            f"That record is for survey {r['survey_no']}, {r['village']}, "
+            f"but the map is on survey {pick['survey_no']}, "
+            f"{pick['name']}. Nothing was saved.")
+    survey_no, hissa = _clean_label(pick["survey_no"], bt.label(r))
+    officer = str(officer or "").strip().lower()
+    if not officer:
+        raise SurveyError("Sign in first, so the entry has a name on it.")
+    kid, now = str(pick["kgis_id"]), _now()
+    with _db() as con:
+        con.execute("DELETE FROM owner_record WHERE kgis_id=? AND "
+                    "survey_no=? AND hissa=? AND officer=?",
+                    (kid, survey_no, hissa, officer))
+        con.executemany(
+            "INSERT INTO owner_record (kgis_id, survey_no, hissa, owner, "
+            "extent, land_type, restriction, court_stay, conversion, "
+            "mutation, period, village, state, lat, lon, officer, "
+            "saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(kid, survey_no, hissa, o["owner"][:200], o["extent"][:40],
+              o["land_type"][:40], o["restriction"][:80],
+              o["court_stay"][:80], o["conversion"][:80], r["mutation"],
+              r["period"][:80], pick["name"], "Karnataka", lat, lon,
+              officer, now) for o in r["owners"]])
+    return hissa
+
+
+def saved_hissas(kgis_id, survey_no):
+    """Hissas that have owner details saved. No names, so for everyone."""
+    with _db() as con:
+        return [r[0] for r in con.execute(
+            "SELECT DISTINCT hissa FROM owner_record WHERE kgis_id=? AND "
+            "survey_no=? ORDER BY CAST(hissa AS INTEGER), hissa",
+            (str(kgis_id), str(survey_no)))]
+
+
+def newest(rows):
+    """{hissa: rows} keeping only the latest save of each hissa."""
+    out = {}
+    for r in rows:
+        old = out.get(r["hissa"])
+        key = (r["saved_at"], r["officer"])
+        if not old or key > (old[0]["saved_at"], old[0]["officer"]):
+            out[r["hissa"]] = [r]
+        elif key == (old[0]["saved_at"], old[0]["officer"]):
+            old.append(r)
+    return out
+
+
+_PLACE = ("((kgis_id IS NOT NULL AND kgis_id=?) OR (kgis_id IS NULL AND "
+          "? AND abs(lat-?)<? AND abs(lon-?)<?))")
+
+
+def _place(kgis_id, lat, lon):
+    spot = kgis_id is None and lat is not None and lon is not None
+    return (None if kgis_id is None else str(kgis_id), spot,
+            lat, SPOT_DEG, lon, SPOT_DEG)
+
+
+def owners(allowed, kgis_id=None, survey_no=None, lat=None, lon=None):
+    """Owner entries for a survey number, or for a spot. `allowed` is
+    auth_gate.can_see_owner_details(): without it nothing is returned."""
+    if not allowed:
+        return []
+    sql = "SELECT * FROM owner_record WHERE " + _PLACE
+    args = list(_place(kgis_id, lat, lon))
+    if survey_no is not None:
+        sql += " AND survey_no=?"
+        args.append(str(survey_no))
+    with _db() as con:
+        return [dict(r) for r in con.execute(sql + " ORDER BY CAST(hissa AS "
+                                             "INTEGER), hissa, id",
+                                             args)]

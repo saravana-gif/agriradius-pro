@@ -11,6 +11,7 @@ textColor = "#212721"
 linkColor = "#212721"
 borderColor = "#DEDFDC"
 baseRadius = "small"
+chartCategoricalColors = ["#FF7F00", "#212721", "#8A908A", "#FFB266"]
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 headingFont = "Fraunces:https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..600&display=swap"
 

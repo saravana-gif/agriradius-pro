@@ -19,6 +19,10 @@ bounding box. It speaks the two protocols K-GIS publishes -
 ArcGIS REST FeatureServer/MapServer and OGC WFS - and works out
 which one it is given.
 
+UPDATE 2026-12-31: K-GIS now documents per-survey-number web services
+with their URLs. core/survey_numbers.py uses those, on demand. This
+adapter remains only for a bulk (bounding-box) service, if granted.
+
 HOW TO GET THE URL
 ------------------
 Write to kgissupport@ksrsac.in asking for programmatic access to the

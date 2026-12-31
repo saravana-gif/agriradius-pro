@@ -283,7 +283,10 @@ def multicrop_mask(buffer):
     from gee.assets import GCI30, asset_ok, community_image, missing_note
     if not asset_ok(GCI30):
         raise RuntimeError(missing_note(GCI30, "The multi-crop layer"))
-    gci = community_image(GCI30)
+    # Two bands: b1 = crops per year (what we want), b2 = total cycles
+    # over 2016-18. Unselected, rename() failed and took the whole
+    # irrigation-confidence score down with it.
+    gci = community_image(GCI30).select("b1")
     return gci.gte(2).And(gci.neq(127)).rename("multicrop")
 
 

@@ -107,6 +107,9 @@ LAYERS = {
     ],
     "Administrative": [
         {"id": "villages", "label": "Villages (in buffer)", "default": False},
+        {"id": "survey_numbers",
+         "label": "Survey numbers (K-GIS, places already opened)",
+         "default": False},
     ],
 }
 

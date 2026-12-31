@@ -109,6 +109,10 @@ class SurveyError(Exception):
     """A message fit to show to staff."""
 
 
+class NoAnswer(SurveyError):
+    """The K-GIS server is down or slow."""
+
+
 class OutsideKarnataka(SurveyError):
     """K-GIS does not cover this point."""
 
@@ -150,7 +154,7 @@ def _get(path, params=None):
         r.raise_for_status()
         return r.json()
     except (requests.RequestException, ValueError) as e:
-        raise SurveyError(
+        raise NoAnswer(
             "The K-GIS server did not answer. Try again in a minute; "
             "places already opened still work.") from e
 
@@ -314,6 +318,65 @@ def at_point(lat, lon):
     return survey(village_by_lgd(j.get("LGD_VillageCode")), m.group(1))
 
 
+NEAR = 10               # the owner's limit: more cannot be read on a map
+# Metres out and points per ring. Farm numbers here are 100-300 m wide.
+RINGS = ((120, 6), (260, 8), (450, 10))
+
+
+def _around(lat, lon, metres, n):
+    from math import cos, pi, radians, sin
+    for i in range(n):
+        a = 2 * pi * i / n
+        yield (lat + metres * sin(a) / 110574,
+               lon + metres * cos(a) / (111320 * cos(radians(lat))))
+
+
+def near(lat, lon, limit=NEAR):
+    """The saved survey numbers closest to a point, nearest first."""
+    from math import cos, radians
+    from shapely.affinity import scale
+    from shapely.geometry import Point, shape
+    box = 0.02                                          # about 2 km
+    with _db() as con:
+        rows = con.execute(
+            "SELECT s.*, v.name, v.hobli, v.taluk, v.district FROM survey "
+            "s JOIN village v USING (kgis_id) WHERE found=1 AND minx<=? "
+            "AND maxx>=? AND miny<=? AND maxy>=?",
+            (lon + box, lon - box, lat + box, lat - box)).fetchall()
+    kx, at = cos(radians(lat)), Point(lon, lat)
+
+    def far(r):
+        g = shape(json.loads(r["outline"]))
+        return scale(g, kx, 1, origin=(lon, lat)).distance(at)
+    return [_out(r) for r in sorted(rows, key=far)[:limit]]
+
+
+def load_near(lat, lon, limit=NEAR):
+    """Ask K-GIS what lies around a point until `limit` numbers are
+    known. At most 25 small questions, and none for land already saved."""
+    seen = set()
+
+    def ask(p):
+        try:
+            s = at_point(*p)
+            return s["kgis_id"], s["survey_no"]
+        except NoAnswer:
+            raise
+        except OutsideKarnataka:
+            return "outside"
+        except SurveyError:
+            return None                 # road, tank or town: no number
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for ring in (((0, 1),) + RINGS):
+            hits = set(pool.map(ask, _around(lat, lon, *ring)))
+            if hits == {"outside"}:
+                break
+            seen |= hits - {None, "outside"}
+            if len(seen) >= limit:
+                break
+
+
 def load_village(village, progress=None):
     """Read every survey number of ONE village. Returns count found.
 
@@ -369,15 +432,22 @@ def geojson(bounds=None, kgis_id=None, limit=4000):
         args += [bounds[0], bounds[2], bounds[1], bounds[3]]
     with _db() as con:
         rows = con.execute(sql, args).fetchall()
-    feats = [{"type": "Feature", "geometry": json.loads(r["outline"]),
+    return as_geojson(rows[:limit]), len(rows)
+
+
+def as_geojson(rows):
+    """Survey rows -> GeoJSON for the maps, or None."""
+    feats = [{"type": "Feature", "geometry": (
+                  json.loads(r["outline"]) if isinstance(r["outline"], str)
+                  else r["outline"]),
               "properties": {"_fill": "#ffd54f",
                              "survey_no": r["survey_no"],
                              "district": f"{r['name']} - Sy. "
                                          f"{r['survey_no']}",
                              "val": f"{r['acres']:.2f} ac"}}
-             for r in rows[:limit]]
+             for r in rows]
     return ({"type": "FeatureCollection", "features": feats}
-            if feats else None), len(rows)
+            if feats else None)
 
 
 # ------------------------------------------------------------- staff labels

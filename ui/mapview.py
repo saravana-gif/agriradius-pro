@@ -139,7 +139,20 @@ def _survey_toggle(vis):
         value=bool(vis.get("survey_numbers")), key="layer_survey_numbers")
 
 
-def _tapped_land(map_data):
+def _follow_location(sp):
+    """A place searched or typed in the sidebar is a selection too."""
+    here = (st.session_state.lat, st.session_state.lon)
+    before = st.session_state.get("sv_followed")
+    st.session_state.sv_followed = here
+    chosen = st.session_state.get("sv_pick") or st.session_state.get("sv_tn")
+    if before != here and (before or not chosen):
+        sp.look_up(*here)
+        if st.session_state.get("sv_pick"):
+            st.session_state.map_zoom = max(
+                LAND_ZOOM, st.session_state.get("map_zoom") or 0)
+
+
+def _tapped_land(map_data, land=()):
     """Look up a new click, then show the chosen land under the map."""
     from ui import survey_page as sp
     tap = sp.new_tap(map_data)
@@ -147,11 +160,13 @@ def _tapped_land(map_data):
         sp.look_up(*tap)
         if st.session_state.input_method == "Map Click":
             st.session_state.lat, st.session_state.lon = tap
+            st.session_state.sv_followed = tap
         if (st.session_state.get("map_zoom") or 0) < LAND_ZOOM:
             st.session_state.map_center = list(tap)
             st.session_state.map_zoom = LAND_ZOOM
         st.rerun()
-    if sp.details():
+    sp.near_table(land)
+    if sp.details(whole_village=False):
         if st.button("✖ Close land details"):
             st.session_state.sv_pick = st.session_state.sv_tn = None
             st.rerun()
@@ -189,6 +204,11 @@ def mapview():
     if st.session_state.get("map_anchor") != anchor:
         st.session_state.map_anchor = anchor
         st.session_state.map_center = [lat, lon]
+
+    if vis.get("survey_numbers") and st.session_state.get(
+            "mode", "Area (radius)") == "Area (radius)":
+        from ui import survey_page
+        _follow_location(survey_page)       # may zoom in: before the map
 
     center = st.session_state.get("map_center", [lat, lon])
     zoom = int(st.session_state.get("map_zoom", 11))
@@ -636,26 +656,27 @@ def mapview():
         except Exception as e:
             st.warning(f"Could not load the coconut survey layer: {e}")
 
+    land = []
     if vis.get("survey_numbers"):
 
-        # Draws what is already saved plus the land tapped: the map never
-        # sweeps K-GIS.
+        # Only the few numbers around the selection: more cannot be read,
+        # and the map must never sweep K-GIS.
         try:
             from core import survey_numbers as sn
-            from core.field_boundaries import _bbox
             from ui import survey_page as sp
 
-            gj, total = sp.saved_land(_bbox(
-                float(st.session_state.lat), float(st.session_state.lon),
-                float(st.session_state.get("radius", 10))))
+            land = sp.near_selection(float(st.session_state.lat),
+                                     float(st.session_state.lon))
+            gj = sn.as_geojson(land)
             # Yellow is lost on a pale street map; the chosen land is not
             # filled, so the layer under it keeps its true colour.
             sp.add_land(engine.map, gj, fill=0, line=(
                 "#ffd54f" if "atellite" in st.session_state.basemap
                 or "ybrid" in st.session_state.basemap else "#212721"))
             st.caption(
-                "Click any land outside a town to see its survey number and "
-                "details. Your other layers stay on. " + sn.DISCLAIMER)
+                f"Shows the {sn.NEAR} survey numbers nearest to your "
+                "selection. Click any land outside a town to move there. "
+                + sn.DISCLAIMER)
             sp.message()
         except Exception as e:
             st.warning(f"Could not load the survey numbers layer: {e}")
@@ -757,7 +778,7 @@ def mapview():
             st.session_state.map_zoom = map_data["zoom"]
 
     if vis.get("survey_numbers"):
-        _tapped_land(map_data)
+        _tapped_land(map_data, land)
 
     # Map click
     if (

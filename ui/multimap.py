@@ -183,14 +183,15 @@ def _chosen_land():
     """The land picked on the single map, to outline in every panel.
     Survey number only: no owner names go into the panels."""
     from shapely.geometry import shape
-    from ui.survey_page import saved_land
+    from core import survey_numbers as sn
+    from ui.survey_page import near_selection
     pick = st.session_state.get("sv_pick")
     if not (pick and st.session_state.layer_visibility.get(
             "survey_numbers")):
         return None
     p = shape(pick["outline"]).representative_point()
     return {"lat": p.y, "lon": p.x, "outline": pick["outline"],
-            "around": saved_land(None)[0],
+            "around": sn.as_geojson(near_selection(p.y, p.x)),
             "label": f"Sy. {pick['survey_no']}, {pick['name']}"}
 
 

@@ -1,5 +1,6 @@
 """Survey numbers: K-GIS client, saved copies, page. No network."""
 
+import json
 import pytest
 
 from core import survey_numbers as sn
@@ -385,3 +386,89 @@ def test_click_on_the_main_map_opens_the_land(kgis):
     assert at.session_state.land["label"] == "Sy. 1, Hosamalangi"
     next(b for b in at.button if "Close land" in b.label).click().run()
     assert at.session_state.sv_pick is None and not at.exception
+
+
+def _square(no, lat, lon, half=0.0005):
+    ring = [[lon - half, lat - half], [lon + half, lat - half],
+            [lon + half, lat + half], [lon - half, lat + half],
+            [lon - half, lat - half]]
+    g = json.dumps({"type": "Polygon", "coordinates": [ring]})
+    return {"kgis_id": "25380", "survey_no": str(no), "found": 1,
+            "acres": 1.0, "minx": lon - half, "miny": lat - half,
+            "maxx": lon + half, "maxy": lat + half, "outline": g,
+            "plots": "[]", "fetched_at": "2026-12-31"}
+
+
+def test_only_the_nearest_numbers_are_shown(kgis):
+    sn.village_by_lgd(619832)
+    sn._save_surveys([_square(n, 11.5, 76.5 + n * 0.0011)
+                      for n in range(15)][::-1])
+    rows = sn.near(11.5, 76.5)
+    assert [r["survey_no"] for r in rows] == [str(n) for n in range(10)]
+    assert len(sn.as_geojson(rows)["features"]) == 10
+    assert sn.as_geojson([]) is None
+    assert sn.near(12.5, 76.5) == []
+
+
+def test_neighbours_load_gently(monkeypatch):
+    asked = []
+
+    def land(lat, lon):
+        asked.append(1)
+        if len(asked) % 2:
+            raise sn.SurveyError("road")
+        return {"kgis_id": "1", "survey_no": str(len(asked))}
+    monkeypatch.setattr(sn, "at_point", land)
+    sn.load_near(11.9, 76.9)
+    assert len(asked) <= 25
+
+    def outside(lat, lon):
+        asked.append(1)
+        raise sn.OutsideKarnataka("x")
+    asked.clear()
+    monkeypatch.setattr(sn, "at_point", outside)
+    sn.load_near(11.78, 77.0)
+    assert len(asked) == 1
+
+    def down(lat, lon):
+        raise sn.NoAnswer("down")
+    monkeypatch.setattr(sn, "at_point", down)
+    with pytest.raises(sn.NoAnswer):
+        sn.load_near(11.9, 76.9)
+
+
+def test_typed_location_is_a_selection():
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        from types import SimpleNamespace
+        import streamlit as st
+        from ui.mapview import _follow_location
+        ss = st.session_state
+        ss.setdefault("lat", 11.9)
+        ss.setdefault("lon", 76.9)
+        ss.setdefault("looked", [])
+        _follow_location(SimpleNamespace(
+            look_up=lambda *a: ss.looked.append(a)))
+    at = AppTest.from_function(app).run()
+    at.run()
+    assert at.session_state.looked == [(11.9, 76.9)]
+    at.session_state.sv_pick = {"survey_no": "1"}
+    at.run()
+    assert len(at.session_state.looked) == 1        # a click is kept
+    at.session_state.lat = 11.95
+    at.run()
+    assert at.session_state.looked[-1] == (11.95, 76.9)
+
+
+def test_card_and_numbers_hide_when_zoomed_out(kgis, monkeypatch):
+    import folium
+    from ui import survey_page as sp
+    monkeypatch.setattr(sp, "_land_card", lambda pick: "CARD")
+    monkeypatch.setattr(sp.st, "session_state", {
+        "sv_pick": sn.survey(sn.village_by_lgd(619832), "1")})
+    m = folium.Map()
+    sp.add_land(m, sn.as_geojson([sn.survey(
+        sn.village_by_lgd(619832), "1")]))
+    html = m.get_root().render()
+    assert html.index("CARD") < html.index("'.sylab,.sycard'")

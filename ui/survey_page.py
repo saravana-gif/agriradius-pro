@@ -203,8 +203,6 @@ def _search():
 def _add_labels(m, features):
     """Survey numbers printed on the map once zoomed in enough."""
     import folium
-    from branca.element import MacroElement
-    from jinja2 import Template
     from shapely.geometry import shape
 
     for f in features[:MAX_LABELS]:
@@ -215,14 +213,21 @@ def _add_labels(m, features):
             html="<div style='text-align:center;font:700 12px sans-serif;"
                  "color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;"
                  f"pointer-events:none'>{no}</div>")).add_to(m)
+
+
+def _hide_when_far(m):
+    """Numbers and the card are unreadable zoomed out, so hide them.
+    Add this last: it only sees what is already on the map."""
+    from branca.element import MacroElement
+    from jinja2 import Template
     macro = MacroElement()
     macro._template = Template("""
         {% macro script(this, kwargs) %}
         (function(){
             var map = {{ this._parent.get_name() }};
             function upd(){
-                var on = map.getZoom() >= 15;
-                map.getContainer().querySelectorAll('.sylab').forEach(
+                var on = map.getZoom() >= 16;
+                map.getContainer().querySelectorAll('.sylab,.sycard').forEach(
                     function(e){ e.style.display = on ? '' : 'none';
                                  e.style.pointerEvents = 'none'; });
             }
@@ -267,6 +272,50 @@ def saved_land(bounds):
     pick = st.session_state.get("sv_pick")
     return (sn.geojson(kgis_id=pick["kgis_id"]) if pick
             else sn.geojson(bounds=bounds))
+
+
+@st.cache_data(ttl=86400, max_entries=500,
+               show_spinner="Finding the survey numbers around here...")
+def _load_near(lat, lon):
+    sn.load_near(lat, lon)
+
+
+def near_selection(lat, lon):
+    """The few numbers around the land chosen, else around (lat, lon)."""
+    pick = st.session_state.get("sv_pick")
+    tn = st.session_state.get("sv_tn")
+    if tn:
+        return []                       # Tamil Nadu has no survey map
+    if pick:
+        lat, lon = st.session_state.get("sv_point") or \
+            st.session_state.sv_center
+    lat, lon = round(lat, 5), round(lon, 5)
+    try:
+        _load_near(lat, lon)
+    except sn.NoAnswer as e:
+        st.warning(str(e))
+    return sn.near(lat, lon)
+
+
+def near_table(rows):
+    """What is known about each of those numbers, one line each."""
+    from core.auth_gate import can_see_owner_details
+    if not rows:
+        return
+    allowed = can_see_owner_details()
+    out = []
+    for r in rows:
+        where = {"kgis_id": r["kgis_id"], "survey_no": r["survey_no"]}
+        line = {"Survey no.": r["survey_no"], "Village": r["name"],
+                "Acres": r["acres"], "Hissas saved": ", ".join(
+                    h or "-" for h in sn.saved_hissas(**where))}
+        if allowed:
+            line["Owners saved"] = ", ".join(dict.fromkeys(
+                o["owner"] for g in sn.newest(
+                    sn.owners(True, **where)).values() for o in g))
+        out.append(line)
+    st.markdown(f"**Nearest {len(rows)} survey numbers**")
+    st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
 
 
 def add_land(m, gj, line="#ffd54f", fill=0.12):
@@ -314,6 +363,7 @@ def add_land(m, gj, line="#ffd54f", fill=0.12):
             [p["lat"], p["lon"]], radius=6, color="#00e5ff", fill=True,
             tooltip=f"Sy. {p['survey_no']}"
                     f"{'/' + p['hissa'] if p['hissa'] else ''}").add_to(m)
+    _hide_when_far(m)
 
 
 def new_tap(out):
@@ -370,7 +420,7 @@ def _load_whole(pick):
         st.warning(f"{e} What was read so far is saved - press again to "
                    "carry on.")
         return
-    st.session_state.sv_zoom = 15
+    st.session_state.sv_zoom = 16
     st.rerun()
 
 
@@ -577,7 +627,7 @@ def _official_record(pick):
                    width="stretch")
 
 
-def _card(pick):
+def _card(pick, whole_village=True):
     from shapely.geometry import shape
     p = shape(pick["outline"]).representative_point()
     st.subheader(f"Survey no. {pick['survey_no']}, {pick['name']}")
@@ -592,7 +642,8 @@ def _card(pick):
     lat, lon = st.session_state.get("sv_point") or (p.y, p.x)
     _owner_details(pick["survey_no"], pick, kgis_id=pick["kgis_id"],
                    village=pick["name"], lat=lat, lon=lon)
-    _load_whole(pick)
+    if whole_village:
+        _load_whole(pick)
     _crop_check(pick["outline"], p.y, p.x, pick["acres"],
                 pick["district"], f"{pick['kgis_id']}_{pick['survey_no']}")
     _plots(pick)
@@ -642,10 +693,10 @@ def message():
         st.warning(msg)
 
 
-def details():
+def details(whole_village=True):
     """Everything known about the chosen land. False if none is chosen."""
     if st.session_state.get("sv_pick"):
-        _card(st.session_state.sv_pick)
+        _card(st.session_state.sv_pick, whole_village)
     elif st.session_state.get("sv_tn"):
         _tn_card(st.session_state.sv_tn)
     else:

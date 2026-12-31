@@ -15,6 +15,7 @@ from ui import brand
 START = (11.9261, 76.9437)          # Chamarajanagar town
 MAX_LABELS = 700
 THALAVADI = "Thalavadi (Tamil Nadu)"
+POPUP_HISSAS = 5
 
 
 def _officer():
@@ -231,6 +232,34 @@ def _add_labels(m, features):
     m.add_child(macro)
 
 
+def _land_card(pick):
+    """The land's details as a card on the map. Names only for those
+    allowed to read them. Escaped: the text was pasted in by people."""
+    from html import escape
+    from core.auth_gate import can_see_owner_details
+    out = [f"<b>Survey no. {escape(str(pick['survey_no']))}</b>",
+           f"{escape(pick['name'])}, {escape(pick['taluk'])}",
+           f"{pick['acres']:.2f} acres mapped"]
+    by = sn.newest(sn.owners(can_see_owner_details(),
+                             kgis_id=pick["kgis_id"],
+                             survey_no=pick["survey_no"]))
+    for h, rows in list(by.items())[:POPUP_HISSAS]:
+        for r in rows[:3]:
+            out.append(f"<b>{escape(_hissa_name(h))}</b>: "
+                       f"{escape(r['owner'])} ({escape(r['extent'] or '-')}"
+                       f", {escape(r['land_type'] or '-')})")
+    if len(by) > POPUP_HISSAS:
+        out.append(f"and {len(by) - POPUP_HISSAS} more hissas below")
+    if not by:
+        out.append("Owner and hissa: see below the map")
+    return ("<div style='position:absolute;bottom:42px;left:0;"
+            "transform:translateX(-50%);width:max-content;max-width:240px;"
+            "padding:8px 12px;border-radius:8px;background:#fff;"
+            "box-shadow:0 1px 6px rgba(0,0,0,.45);pointer-events:none;"
+            "font:13px/1.45 sans-serif;color:#212721'>"
+            + "<br>".join(out) + "</div>")
+
+
 def _map():
     import folium
     from streamlit_folium import st_folium
@@ -268,6 +297,17 @@ def _map():
              "geometry": pick["outline"]}, interactive=False,
             style_function=lambda f: {"color": "#ff3d00", "weight": 3,
                                       "fillOpacity": 0.12}).add_to(m)
+        at = st.session_state.get("sv_point")
+        if not at:
+            from shapely.geometry import shape
+            p = shape(pick["outline"]).representative_point()
+            at = (p.y, p.x)
+        folium.Marker(at, icon=brand.pin()).add_to(m)
+        # A marker, not a Leaflet popup: a popup opened before the map
+        # moves to the land stays behind at the old place.
+        folium.Marker(at, icon=folium.DivIcon(
+            icon_size=(0, 0), class_name="sycard",
+            html=_land_card(pick))).add_to(m)
     if tn:
         folium.Marker([tn["lat"], tn["lon"]],
                       icon=brand.pin()).add_to(m)
@@ -395,24 +435,86 @@ def _crop_check(geometry, lat, lon, acres, district, key):
                    "the result, so check it on the ground.")
 
 
-def _owner_details(survey_no, **place):
-    """Owner entries staff may see here, and the form to add one."""
+def _hissa_name(h):
+    return f"Hissa {h}" if h else "No hissa"
+
+
+def _show_owners(by_hissa):
+    """Details of one hissa, chosen from those saved."""
+    from core.bhoomi_text import acres
+    if len(by_hissa) > 1:
+        h = st.selectbox("Hissa", list(by_hissa), format_func=_hissa_name)
+    else:
+        h = next(iter(by_hissa))
+        st.markdown(f"**{_hissa_name(h)}**")
+    rows = by_hissa[h]
+    st.dataframe(pd.DataFrame([{
+        "Owner": r["owner"], "Extent (acre.gunta.anna)": r["extent"],
+        "Acres": acres(r["extent"]), "Land type": r["land_type"]}
+        for r in rows]), hide_index=True, width="stretch")
+    facts = [(name, ", ".join(dict.fromkeys(
+        r[k] for r in rows if r.get(k)))) for name, k in (
+        ("Government restriction", "restriction"),
+        ("Court stay", "court_stay"), ("Land conversion", "conversion"),
+        ("Mutation in progress", "mutation"), ("Record period", "period"),
+        ("Other details", "note"))]
+    if not rows[0]["kgis_id"]:          # a spot: the number was typed
+        facts.insert(0, ("Survey number", rows[0]["survey_no"]))
+    facts = [f for f in facts if f[1]]
+    if facts:
+        st.dataframe(pd.DataFrame(facts, columns=["Detail", "Record"]),
+                     hide_index=True, width="stretch")
+    st.caption(f"Saved by {rows[0]['officer']} on "
+               f"{rows[0]['saved_at'][:10]}. The record may have changed "
+               "since then.")
+
+
+def _paste_rtc(pick, lat, lon):
+    """One paste from the officer's own Bhoomi page fills everything."""
+    st.markdown("**Get the owner and hissa from Bhoomi**")
+    st.markdown(
+        "1. Open Bhoomi, sign in, and choose the land as below.\n"
+        "2. When the owner's name shows, select the whole page and copy "
+        "it. On a computer: Ctrl+A, then Ctrl+C.\n"
+        "3. Paste it here and save. Repeat for each hissa.")
+    _official_record(pick)
+    with st.form("sv_rtc", clear_on_submit=True):
+        text = st.text_area("Paste the Bhoomi page here", height=110)
+        if st.form_submit_button("💾 Fill in from Bhoomi", type="primary",
+                                 width="stretch"):
+            try:
+                h = sn.save_rtc(text, pick, _officer(), lat, lon)
+                st.session_state.sv_owner_msg = f"saved: {_hissa_name(h)}"
+                st.rerun()
+            except sn.SurveyError as e:
+                st.warning(str(e))
+
+
+def _owner_details(survey_no, pick=None, **place):
+    """Owner and hissa details for this land, and the ways to add them."""
     from core.auth_gate import (can_see_owner_details,
                                 identity_is_verified)
     if not identity_is_verified():
         st.info("Owner details can be saved and seen only after signing in "
                 "with Google. Sign-in is not set up at this address.")
         return
+    done = st.session_state.pop("sv_owner_msg", None)
+    if done:
+        st.success(f"Owner details {done}.")
     where = {k: place.get(k) for k in ("kgis_id", "lat", "lon")}
     rows = sn.owners(can_see_owner_details(), survey_no=survey_no, **where)
     if rows:
-        st.dataframe(pd.DataFrame([{
-            "Survey no.": r["survey_no"], "Hissa": r["hissa"],
-            "Owner": r["owner"], "Extent": r["extent"],
-            "Land type": r["land_type"], "Other details": r["note"],
-            "Saved by": r["officer"], "On": r["saved_at"][:10]}
-            for r in rows]), hide_index=True, width="stretch")
-    with st.expander("Add owner details", expanded=not rows):
+        _show_owners(sn.newest(rows))
+    elif pick:
+        saved = sn.saved_hissas(pick["kgis_id"], survey_no)
+        if saved:
+            st.info("Owner details are saved for "
+                    f"{', '.join(map(_hissa_name, saved))}. Only managers "
+                    "can see them.")
+    if pick:
+        with st.expander("Add a hissa from Bhoomi", expanded=not rows):
+            _paste_rtc(pick, place.get("lat"), place.get("lon"))
+    with st.expander("Type the details in", expanded=not (rows or pick)):
         with st.form("sv_owner_form", clear_on_submit=True):
             c1, c2 = st.columns(2)
             no = survey_no or c1.text_input("Survey no.", key="sv_o_no")
@@ -440,16 +542,10 @@ def _owner_details(survey_no, **place):
                     st.warning(str(e))
         st.caption("Personal data. Once saved, only app owners and managers "
                    "can see it. To correct your entry, save it again.")
-    done = st.session_state.pop("sv_owner_msg", None)
-    if done:
-        st.success(f"Owner details {done}.")
 
 
 def _official_record(pick):
-    """Owner and hissa: what to pick on the state's own RTC page."""
-    st.markdown("#### Owner and hissa")
-    st.caption("The owner's name, extent and hissa list are in the "
-               "state's Bhoomi record. Sign in there, then pick:")
+    """What to pick on the state's own RTC page."""
     st.dataframe(pd.DataFrame([
         ("District", pick["district"]), ("Taluk", pick["taluk"]),
         ("Hobli", pick["hobli"]), ("Village", pick["name"]),
@@ -457,7 +553,7 @@ def _official_record(pick):
         ("Surnoc and hissa", "Choose from the lists Bhoomi shows"),
     ], columns=["In Bhoomi", "Choose"]), hide_index=True, width="stretch")
     st.link_button("Open the official record (Bhoomi)", sn.RTC_URL,
-                   type="primary", width="stretch")
+                   width="stretch")
 
 
 def _card(pick):
@@ -471,9 +567,9 @@ def _card(pick):
     st.link_button("🧭 Directions",
                    "https://www.google.com/maps/dir/?api=1&destination="
                    f"{p.y:.6f},{p.x:.6f}")
-    _official_record(pick)
+    st.markdown("#### Owner and hissa")
     lat, lon = st.session_state.get("sv_point") or (p.y, p.x)
-    _owner_details(pick["survey_no"], kgis_id=pick["kgis_id"],
+    _owner_details(pick["survey_no"], pick, kgis_id=pick["kgis_id"],
                    village=pick["name"], lat=lat, lon=lon)
     _load_whole(pick)
     _crop_check(pick["outline"], p.y, p.x, pick["acres"],

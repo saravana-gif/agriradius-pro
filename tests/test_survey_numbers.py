@@ -243,3 +243,91 @@ def test_page_paste_and_owner_form(page, monkeypatch):
         page.run()
         assert not page.exception, page.exception
         assert shown() is sees, role
+
+
+def rtc(hissa="1", village="HOSAMALANGI", number="1", surnoc="*",
+        owners=("ರೈತ ಒಂದು\t0.10.0\tPrivate\tNo\tNo\tNo",)):
+    """The shape of a copied Bhoomi page, with made-up people."""
+    return ("Bhoomi Online\nSelect Survey Number\nDistrict\nVillage\n"
+            "Survey Number\n.\nSurnoc\nHissa No\nPeriod\n"
+            "Is there any mutation in progress for this survey number? : No"
+            "\nOwner\tExtent\tType of land\tIs there any government "
+            "restriction?\tIs there any court stay?\tHas land conversion "
+            "taken place?\n" + "\n".join(owners) +
+            f"\nDetails\nVillage : {village}\nSurvey Number : {number}\n"
+            f"Surnoc : {surnoc}\nHissa No : {hissa}\n"
+            "Period : 2019-11-21 10:40:00 To Till Date (2026-2027)\n")
+
+
+def test_read_a_copied_bhoomi_page():
+    from core import bhoomi_text as bt
+    r = bt.parse(rtc(owners=("ರೈತ ಒಂದು\t0.10.0\tPrivate\tNo\tNo\tNo",
+                             "Farmer Two\t1.20.8\tPrivate\tYes\tNo\tNo")
+                     ).replace("\n", "\r\n"))
+    assert [o["owner"] for o in r["owners"]] == ["ರೈತ ಒಂದು", "Farmer Two"]
+    assert r["owners"][1]["restriction"] == "Yes"
+    assert (r["survey_no"], r["hissa"], r["mutation"]) == ("1", "1", "No")
+    assert r["period"].endswith("(2026-2027)")
+    assert bt.label(r) == "1"
+    assert bt.label({"surnoc": "A", "hissa": "2"}) == "A/2"
+    assert bt.label({"surnoc": "*", "hissa": "*"}) == ""
+    assert bt.acres("0.10.0") == 0.25 and bt.acres("1.20.8") == 1.51
+    assert bt.acres("4 acres") is None
+    for bad in ("", "hello", rtc(owners=())):
+        with pytest.raises(bt.NotBhoomi):
+            bt.parse(bad)
+
+
+def test_save_a_pasted_record(kgis):
+    s = sn.survey(sn.village_by_lgd(619832), "1")
+    a, b = "a@oneroot.farm", "b@oneroot.farm"
+    sn.save_rtc(rtc(), s, a)
+    sn.save_rtc(rtc(), s, a)                        # again: no duplicate
+    two = ("One\t0.10.0\tPrivate\tNo\tNo\tNo",
+           "Two\t0.5.0\tPrivate\tNo\tNo\tNo")
+    sn.save_rtc(rtc(hissa="10", owners=two), s, a)
+    sn.save_rtc(rtc(hissa="2"), s, b)
+    rows = sn.owners(True, kgis_id="25380", survey_no="1")
+    assert [r["hissa"] for r in rows] == ["1", "2", "10", "10"]
+    assert sn.saved_hissas("25380", "1") == ["1", "2", "10"]
+    assert len(sn.newest(rows)["10"]) == 2
+    for wrong in (rtc(number="7"), rtc(village="BADANAGUPPE")):
+        with pytest.raises(sn.SurveyError, match="Nothing was saved"):
+            sn.save_rtc(wrong, s, a)
+
+
+def test_older_store_gains_the_new_columns(kgis):
+    import sqlite3
+    sn.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(sn.DB_PATH)
+    con.execute("CREATE TABLE owner_record (id INTEGER PRIMARY KEY, kgis_id "
+                "TEXT, survey_no TEXT, hissa TEXT, owner TEXT, extent TEXT, "
+                "land_type TEXT, note TEXT, village TEXT, state TEXT, lat "
+                "REAL, lon REAL, officer TEXT, saved_at TEXT)")
+    con.commit()
+    con.close()
+    sn.save_rtc(rtc(), sn.survey(sn.village_by_lgd(619832), "1"), "a@x.y")
+    assert sn.owners(True, kgis_id="25380")[0]["court_stay"] == "No"
+
+
+def test_page_fills_in_from_bhoomi(page, monkeypatch):
+    from core import auth_gate
+    from ui import survey_page
+    monkeypatch.setattr(auth_gate, "identity_is_verified", lambda: True)
+    pick = sn.survey(sn.village_by_lgd(619832), "1")
+    page.session_state["sv_pick"] = pick
+    page.run()
+    page.text_area[0].set_value(rtc(owners=(
+        "<b>Asha</b>\t0.10.0\tPrivate\tNo\tNo\tNo",)))
+    next(b for b in page.button if "Fill in from" in b.label).click().run()
+    assert not page.exception, page.exception
+    assert any("Hissa 1" in s.value for s in page.success)
+    for role, sees in (("manager", True), ("analyst", False)):
+        monkeypatch.setattr(auth_gate, "current_role", lambda r=role: r)
+        page.run()
+        assert not page.exception, page.exception
+        assert any("Asha" in d.value.to_string()
+                   for d in page.dataframe) is sees
+        card = survey_page._land_card(pick)
+        assert ("&lt;b&gt;Asha" in card) is sees and "<b>Asha" not in card
+        assert any("Hissa 1" in i.value for i in page.info) is not sees

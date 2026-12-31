@@ -61,6 +61,9 @@ TN_VIEWER_URL = "https://tngis.tn.gov.in/apps/gi_viewer/"
 DISCLAIMER = ("Source: K-GIS (KSRSAC). For guidance only - not a legal "
               "boundary. Non-commercial use.")
 
+RTC_COLUMNS = ("restriction", "court_stay", "conversion", "mutation",
+               "period")
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS village (
     kgis_id   TEXT PRIMARY KEY,
@@ -122,6 +125,12 @@ def _db():
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(_SCHEMA)
+        have = {r["name"] for r in
+                con.execute("PRAGMA table_info(owner_record)")}
+        for col in RTC_COLUMNS:         # added after the first release
+            if col not in have:
+                con.execute(f"ALTER TABLE owner_record ADD COLUMN {col} "
+                            "TEXT")
         with con:
             yield con
 
@@ -446,6 +455,66 @@ def save_owner(survey_no, hissa, owner, officer, extent="", land_type="",
     return "saved"
 
 
+def save_rtc(text, pick, officer, lat=None, lon=None):
+    """Save every owner in a pasted Bhoomi page. Returns the hissa label.
+
+    Refuses a page for other land than `pick`: a name on the wrong land
+    is worse than none."""
+    from core import bhoomi_text as bt
+    try:
+        r = bt.parse(text)
+    except bt.NotBhoomi as e:
+        raise SurveyError(str(e)) from e
+    if (clean_number(r["survey_no"]) != str(pick["survey_no"])
+            or not bt.same_village(r["village"], pick["name"])):
+        raise SurveyError(
+            f"That record is for survey {r['survey_no']}, {r['village']}, "
+            f"but the map is on survey {pick['survey_no']}, "
+            f"{pick['name']}. Nothing was saved.")
+    survey_no, hissa = _clean_label(pick["survey_no"], bt.label(r))
+    officer = str(officer or "").strip().lower()
+    if not officer:
+        raise SurveyError("Sign in first, so the entry has a name on it.")
+    kid, now = str(pick["kgis_id"]), _now()
+    with _db() as con:
+        con.execute("DELETE FROM owner_record WHERE kgis_id=? AND "
+                    "survey_no=? AND hissa=? AND officer=?",
+                    (kid, survey_no, hissa, officer))
+        con.executemany(
+            "INSERT INTO owner_record (kgis_id, survey_no, hissa, owner, "
+            "extent, land_type, restriction, court_stay, conversion, "
+            "mutation, period, village, state, lat, lon, officer, "
+            "saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(kid, survey_no, hissa, o["owner"][:200], o["extent"][:40],
+              o["land_type"][:40], o["restriction"][:80],
+              o["court_stay"][:80], o["conversion"][:80], r["mutation"],
+              r["period"][:80], pick["name"], "Karnataka", lat, lon,
+              officer, now) for o in r["owners"]])
+    return hissa
+
+
+def saved_hissas(kgis_id, survey_no):
+    """Hissas that have owner details saved. No names, so for everyone."""
+    with _db() as con:
+        return [r[0] for r in con.execute(
+            "SELECT DISTINCT hissa FROM owner_record WHERE kgis_id=? AND "
+            "survey_no=? ORDER BY CAST(hissa AS INTEGER), hissa",
+            (str(kgis_id), str(survey_no)))]
+
+
+def newest(rows):
+    """{hissa: rows} keeping only the latest save of each hissa."""
+    out = {}
+    for r in rows:
+        old = out.get(r["hissa"])
+        key = (r["saved_at"], r["officer"])
+        if not old or key > (old[0]["saved_at"], old[0]["officer"]):
+            out[r["hissa"]] = [r]
+        elif key == (old[0]["saved_at"], old[0]["officer"]):
+            old.append(r)
+    return out
+
+
 _PLACE = ("((kgis_id IS NOT NULL AND kgis_id=?) OR (kgis_id IS NULL AND "
           "? AND abs(lat-?)<? AND abs(lon-?)<?))")
 
@@ -467,5 +536,6 @@ def owners(allowed, kgis_id=None, survey_no=None, lat=None, lon=None):
         sql += " AND survey_no=?"
         args.append(str(survey_no))
     with _db() as con:
-        return [dict(r) for r in con.execute(sql + " ORDER BY hissa, id",
+        return [dict(r) for r in con.execute(sql + " ORDER BY CAST(hissa AS "
+                                             "INTEGER), hissa, id",
                                              args)]

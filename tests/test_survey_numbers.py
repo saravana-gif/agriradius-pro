@@ -334,24 +334,50 @@ def test_page_fills_in_from_bhoomi(page, monkeypatch):
         assert any("Hissa 1" in i.value for i in page.info) is not sees
 
 
-def test_survey_layer_has_one_switch():
-    """Two widgets for one layer reset each other mid-load."""
+def test_survey_layer_is_a_tick_box_like_the_others():
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        from ui.layer_manager import layer_manager
+        from utils.state import initialize_state
+        initialize_state()
+        layer_manager()
+    at = AppTest.from_function(app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    box = at.checkbox(key="layer_survey_numbers")
+    assert not box.value
+    box.check().run()
+    at.run()
+    assert at.session_state.layer_visibility["survey_numbers"]
+
+
+def test_ticking_the_layer_moves_the_map_close_enough_to_read():
+    """In a town the exact spot has no number, and the map used to stay
+    so far out that the numbers around it could not be seen."""
     from streamlit.testing.v1 import AppTest
 
     def app():
         import streamlit as st
-        from ui.layer_manager import layer_manager
-        from ui.mapview import _survey_toggle
-        from utils.state import initialize_state
-        initialize_state()
-        layer_manager()
-        _survey_toggle(st.session_state.layer_visibility)
-    at = AppTest.from_function(app, default_timeout=60).run()
+        from core import survey_numbers as sn
+        from ui import mapview, survey_page as sp
+        ss = st.session_state
+        for k, v in {"lat": 11.92, "lon": 76.94, "map_zoom": 11}.items():
+            ss.setdefault(k, v)
+
+        def town(lat, lon):
+            raise sn.SurveyError("inside a town")
+        real, sn.at_point = sn.at_point, town
+        try:
+            mapview._follow_location(sp)
+        finally:
+            sn.at_point = real
+    at = AppTest.from_function(app).run()
     assert not at.exception, at.exception
-    assert not any("Survey numbers" in c.label for c in at.checkbox)
-    at.toggle(key="layer_survey_numbers").set_value(True).run()
+    ss = at.session_state
+    assert ss.map_zoom == 16 and ss.map_center == [11.92, 76.94]
+    ss.map_zoom = 13                    # zooming out afterwards is kept
     at.run()
-    assert at.session_state.layer_visibility["survey_numbers"]
+    assert at.session_state.map_zoom == 13
 
 
 def test_click_on_the_main_map_opens_the_land(kgis):
@@ -365,6 +391,11 @@ def test_click_on_the_main_map_opens_the_land(kgis):
         ss.setdefault("layer_visibility", {"survey_numbers": True})
         ss.setdefault("input_method", "Manual Coordinates")
         ss.setdefault("map_zoom", 11)
+        ss.setdefault("lat", 11.9)
+        ss.setdefault("lon", 76.9)
+        ss.setdefault("sv_followed", (11.9, 76.9))
+        if ss.get("sv_tap"):
+            mapview._follow_location(sp)
         ss.setdefault("clicks", 0)
         look = sp.look_up
         sp.look_up = lambda *a: (ss.update(clicks=ss.clicks + 1), look(*a))
@@ -449,7 +480,8 @@ def test_typed_location_is_a_selection():
         ss.setdefault("lon", 76.9)
         ss.setdefault("looked", [])
         _follow_location(SimpleNamespace(
-            look_up=lambda *a: ss.looked.append(a)))
+            look_up=lambda *a: ss.looked.append(a),
+            selection=lambda: ss.looked[-1] if ss.looked else None))
     at = AppTest.from_function(app).run()
     at.run()
     assert at.session_state.looked == [(11.9, 76.9)]

@@ -130,26 +130,21 @@ def _render_map(engine):
             st.session_state.map_zoom = map_data["zoom"]
 
 
-def _survey_toggle(vis):
-    """The survey layer's only switch. It is here, not in the sidebar
-    list: two switches for one layer reset each other when a click lands
-    while the page is still loading."""
-    vis["survey_numbers"] = st.toggle(
-        "🧾 Survey numbers: click land to see its details",
-        value=bool(vis.get("survey_numbers")), key="layer_survey_numbers")
-
-
 def _follow_location(sp):
     """A place searched or typed in the sidebar is a selection too."""
     here = (st.session_state.lat, st.session_state.lon)
     before = st.session_state.get("sv_followed")
     st.session_state.sv_followed = here
-    chosen = st.session_state.get("sv_pick") or st.session_state.get("sv_tn")
-    if before != here and (before or not chosen):
+    if before != here and (before or not sp.selection()):
         sp.look_up(*here)
-        if st.session_state.get("sv_pick"):
-            st.session_state.map_zoom = max(
-                LAND_ZOOM, st.session_state.get("map_zoom") or 0)
+    # Ticking the layer or choosing a place moves the map there: from
+    # further out the borders and numbers are too small to see.
+    at = sp.selection()
+    if at != st.session_state.get("sv_shown"):
+        st.session_state.sv_shown = at
+        st.session_state.map_center = list(at)
+        st.session_state.map_zoom = max(
+            LAND_ZOOM, st.session_state.get("map_zoom") or 0)
 
 
 def _tapped_land(map_data, land=()):
@@ -161,9 +156,8 @@ def _tapped_land(map_data, land=()):
         if st.session_state.input_method == "Map Click":
             st.session_state.lat, st.session_state.lon = tap
             st.session_state.sv_followed = tap
-        if (st.session_state.get("map_zoom") or 0) < LAND_ZOOM:
-            st.session_state.map_center = list(tap)
-            st.session_state.map_zoom = LAND_ZOOM
+        if (st.session_state.get("map_zoom") or 0) >= LAND_ZOOM:
+            st.session_state.sv_shown = sp.selection()  # leave the view
         st.rerun()
     sp.near_table(land)
     if sp.details(whole_village=False):
@@ -187,7 +181,6 @@ def mapview():
         help="Compare shows every ticked overlay layer in its own panel "
              "with synced or independent zoom and a full-screen option.",
     )
-    _survey_toggle(vis)
     if view_mode == "Compare layers (grid)":
         from ui.multimap import multimap_view
         multimap_view()
@@ -209,6 +202,8 @@ def mapview():
             "mode", "Area (radius)") == "Area (radius)":
         from ui import survey_page
         _follow_location(survey_page)       # may zoom in: before the map
+    else:
+        st.session_state.sv_shown = None
 
     center = st.session_state.get("map_center", [lat, lon])
     zoom = int(st.session_state.get("map_zoom", 11))
@@ -678,6 +673,10 @@ def mapview():
                 "selection. Click any land outside a town to move there. "
                 + sn.DISCLAIMER)
             sp.message()
+            if not land and not st.session_state.get("sv_tn"):
+                st.info("No survey numbers found near this place. Click "
+                        "farmland outside the town, or type a farm's "
+                        "location in the sidebar.")
         except Exception as e:
             st.warning(f"Could not load the survey numbers layer: {e}")
 

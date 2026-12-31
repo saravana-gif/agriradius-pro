@@ -30,6 +30,8 @@ LAYERS = {
     "Analysis": [
         {"id": "marker", "label": "Location Marker", "default": True},
         {"id": "buffer", "label": "Buffer Zone", "default": True},
+        {"id": "survey_numbers",
+         "label": "Survey numbers and land borders", "default": False},
         {"id": "dynamic_world", "label": "Dynamic World Land Cover",
          "default": False},
         {"id": "cropland_confidence", "label": "Cropland Confidence",
@@ -107,9 +109,6 @@ LAYERS = {
     ],
     "Administrative": [
         {"id": "villages", "label": "Villages (in buffer)", "default": False},
-        {"id": "survey_numbers",
-         "label": "Survey numbers (click land for details)",
-         "default": False, "on_map": True},     # switch above the map
     ],
 }
 

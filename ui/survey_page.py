@@ -52,6 +52,12 @@ def _select(s):
     st.session_state.sv_point = None
 
 
+def selection():
+    """The place last chosen on either map, or None."""
+    return (st.session_state.get("sv_point")
+            or st.session_state.get("sv_center"))
+
+
 def look_up(lat, lon):
     """Point -> survey number (Karnataka) or village only (elsewhere)."""
     try:
@@ -63,6 +69,7 @@ def look_up(lat, lon):
         err = e
     st.session_state.sv_pick = None
     st.session_state.sv_tn = None
+    st.session_state.sv_point = None
     st.session_state.sv_center = (lat, lon)
     st.session_state.sv_zoom = 16
     if isinstance(err, sn.OutsideKarnataka) and _in_tamil_nadu(lat, lon):
@@ -210,7 +217,7 @@ def _add_labels(m, features):
         no = f["properties"]["survey_no"]
         folium.Marker([p.y, p.x], icon=folium.DivIcon(
             icon_size=(40, 16), icon_anchor=(20, 8), class_name="sylab",
-            html="<div style='text-align:center;font:700 12px sans-serif;"
+            html="<div style='text-align:center;font:700 14px sans-serif;"
                  "color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;"
                  f"pointer-events:none'>{no}</div>")).add_to(m)
 
@@ -281,14 +288,11 @@ def _load_near(lat, lon):
 
 
 def near_selection(lat, lon):
-    """The few numbers around the land chosen, else around (lat, lon)."""
-    pick = st.session_state.get("sv_pick")
-    tn = st.session_state.get("sv_tn")
-    if tn:
+    """The few numbers around the place chosen, else around (lat, lon).
+    The place itself may be a road or town land with no number."""
+    if st.session_state.get("sv_tn"):
         return []                       # Tamil Nadu has no survey map
-    if pick:
-        lat, lon = st.session_state.get("sv_point") or \
-            st.session_state.sv_center
+    lat, lon = selection() or (lat, lon)
     lat, lon = round(lat, 5), round(lon, 5)
     try:
         _load_near(lat, lon)
@@ -327,7 +331,7 @@ def add_land(m, gj, line="#ffd54f", fill=0.12):
     if gj:
         folium.GeoJson(
             gj, name="Survey numbers", interactive=False,
-            style_function=lambda f: {"color": line, "weight": 1.2,
+            style_function=lambda f: {"color": line, "weight": 2.5,
                                       "fillOpacity": 0}).add_to(m)
         _add_labels(m, gj["features"])
     if pick:
@@ -342,7 +346,7 @@ def add_land(m, gj, line="#ffd54f", fill=0.12):
         folium.GeoJson(
             {"type": "Feature", "properties": {},
              "geometry": pick["outline"]}, interactive=False,
-            style_function=lambda f: {"color": "#ff3d00", "weight": 3,
+            style_function=lambda f: {"color": "#ff3d00", "weight": 4,
                                       "fillOpacity": fill}).add_to(m)
         at = st.session_state.get("sv_point")
         if not at:
@@ -379,6 +383,13 @@ def new_tap(out):
     return tap
 
 
+def _whole_village():
+    """True once "Show all" was pressed for the village now open."""
+    pick = st.session_state.get("sv_pick")
+    return bool(pick) and \
+        st.session_state.get("sv_whole") == pick["kgis_id"]
+
+
 def _map():
     from streamlit_folium import st_folium
     from ui.map_engine import MapEngine
@@ -388,7 +399,11 @@ def _map():
                        basemap="Satellite")
     m = engine.map
     pad = 0.03
-    gj, total = saved_land((lon - pad, lat - pad, lon + pad, lat + pad))
+    if selection() and not _whole_village():
+        gj = sn.as_geojson(near_selection(lat, lon))
+        total = len(gj["features"]) if gj else 0
+    else:
+        gj, total = saved_land((lon - pad, lat - pad, lon + pad, lat + pad))
     add_land(m, gj)
 
     out = st_folium(m, height=460, use_container_width=True,
@@ -404,22 +419,24 @@ def _map():
 
 
 def _load_whole(pick):
-    if sn.is_complete(pick["kgis_id"]):
+    if _whole_village():
         return
     if not st.button(f"Show all survey numbers in {pick['name']}",
                      width="stretch",
                      help="About 1-3 minutes the first time, then saved "
                           "for everyone."):
         return
-    bar = st.progress(0.0, "Reading the village...")
-    try:
-        sn.load_village(
-            pick, lambda n, found: bar.progress(
-                min(0.95, n / 600), f"{found} survey numbers so far..."))
-    except sn.SurveyError as e:
-        st.warning(f"{e} What was read so far is saved - press again to "
-                   "carry on.")
-        return
+    if not sn.is_complete(pick["kgis_id"]):
+        bar = st.progress(0.0, "Reading the village...")
+        try:
+            sn.load_village(
+                pick, lambda n, found: bar.progress(
+                    min(0.95, n / 600), f"{found} survey numbers so far..."))
+        except sn.SurveyError as e:
+            st.warning(f"{e} What was read so far is saved - press again to "
+                       "carry on.")
+            return
+    st.session_state.sv_whole = pick["kgis_id"]
     st.session_state.sv_zoom = 16
     st.rerun()
 

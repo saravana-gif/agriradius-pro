@@ -58,8 +58,6 @@ def layer_manager():
         for layer in layers:
 
             layer_id = layer["id"]
-            if layer.get("on_map"):
-                continue                # has its switch above the map
 
             st.session_state.layer_visibility[layer_id] = st.checkbox(
                 layer["label"],

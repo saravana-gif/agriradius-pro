@@ -211,7 +211,17 @@ def test_owner_details_at_a_tamil_nadu_spot(kgis):
     assert sn.owners(a, kgis_id="25380") == []
 
 
-def test_page_paste_and_owner_form(page):
+def test_owner_form_hidden_without_a_real_sign_in(page):
+    page.session_state["sv_tn"] = {"lat": 11.78, "lon": 77.0}
+    page.run()
+    assert not page.exception, page.exception
+    assert not any(t.label == "Owner's name" for t in page.text_input)
+    assert any("only after signing in" in i.value for i in page.info)
+
+
+def test_page_paste_and_owner_form(page, monkeypatch):
+    from core import auth_gate
+    monkeypatch.setattr(auth_gate, "identity_is_verified", lambda: True)
     page.run()
     next(t for t in page.text_input if "Google Maps" in t.label).set_value(
         "11.9, 76.9")

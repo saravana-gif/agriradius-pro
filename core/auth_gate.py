@@ -212,6 +212,23 @@ def is_owner(user=None):
     return user.get("role") == "owner"
 
 
+def identity_is_verified():
+    """True if we know who is looking, not just who we assume.
+
+    DEV_EMAIL signs in anyone who opens the page, so it only counts on
+    the machine itself. Gate personal data on this."""
+    if _native_configured():
+        return bool(_native_email())
+    try:
+        headers = st.context.headers or {}
+    except Exception:
+        return False
+    if headers.get("Cf-Access-Authenticated-User-Email"):
+        return True
+    host = str(headers.get("Host", "")).rsplit(":", 1)[0]
+    return host in ("localhost", "127.0.0.1")
+
+
 def current_role():
     return (st.session_state.get("user") or {}).get("role", "viewer")
 

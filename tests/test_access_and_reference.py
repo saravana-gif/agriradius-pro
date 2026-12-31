@@ -28,3 +28,17 @@ def test_default_year_is_the_last_complete_one():
 def test_msp_table():
     assert msp.msp_for_commodity("Maize")["msp"] == 2410
     assert msp.msp_for_commodity("Copra")["year"] == "2027"
+
+
+def test_identity_needs_a_real_sign_in(monkeypatch):
+    class Ctx:
+        headers = {}
+    monkeypatch.setattr(auth_gate.st, "context", Ctx, raising=False)
+    monkeypatch.setattr(auth_gate, "_native_configured", lambda: False)
+    for headers, ok in (({"Host": "x.streamlit.app"}, False), ({}, False),
+                        ({"Host": "localhost:8501"}, True),
+                        ({"Host": "localhost.evil.com"}, False),
+                        ({"Host": "x", "Cf-Access-Authenticated-User-Email":
+                          "a@oneroot.farm"}, True)):
+        Ctx.headers = headers
+        assert auth_gate.identity_is_verified() is ok, headers

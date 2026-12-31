@@ -377,7 +377,11 @@ def _crop_check(geometry, lat, lon, acres, district, key):
 
 def _owner_details(survey_no, **place):
     """Owner entries staff may see here, and the form to add one."""
-    from core.auth_gate import is_owner
+    from core.auth_gate import identity_is_verified, is_owner
+    if not identity_is_verified():
+        st.info("Owner details can be saved and seen only after signing in "
+                "with Google. Sign-in is not set up at this address.")
+        return
     where = {k: place.get(k) for k in ("kgis_id", "lat", "lon")}
     rows = sn.owners(_officer(), is_owner(), survey_no=survey_no, **where)
     if rows:

@@ -132,7 +132,7 @@ def _forest_block(lat, lon, radius, year):
             [[r[0], (f"{r[1]:,.0f} ac" if r[1] is not None else "n/a"),
               r[2]] for r in rows],
             columns=["Layer", "Area", "What it is"]),
-        use_container_width=True, hide_index=True)
+        width="stretch", hide_index=True)
 
     st.caption(
         "⚠ No satellite product can tell you LEGAL forest status - "
@@ -180,7 +180,7 @@ def _dept_block(lat, lon, radius):
     tt = cs.top_taluks(taluks) if taluks else []
     if tt:
         st.markdown("**Leading crops in these taluks**")
-        st.dataframe(pd.DataFrame(tt), use_container_width=True,
+        st.dataframe(pd.DataFrame(tt), width="stretch",
                      hide_index=True)
 
     plant = [r for r in cs.plantation_production()
@@ -188,7 +188,7 @@ def _dept_block(lat, lon, radius):
                     for d in dists)]
     if plant:
         st.markdown("**Plantation-crop output for these districts**")
-        st.dataframe(pd.DataFrame(plant), use_container_width=True,
+        st.dataframe(pd.DataFrame(plant), width="stretch",
                      hide_index=True)
         st.caption(
             "Output, not area - useful for sizing a procurement "

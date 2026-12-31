@@ -80,7 +80,7 @@ def _login_screen():
     c1, c2, c3 = st.columns([1, 1.2, 1])
     with c2:
         if st.button("\U0001F511 Sign in with Google",
-                     use_container_width=True, type="primary"):
+                     width="stretch", type="primary"):
             st.login()
 
 
@@ -90,7 +90,7 @@ def _denied(message, detail="", logout=False):
     if logout:
         c1, c2, c3 = st.columns([1, 1, 1])
         with c2:
-            if st.button("Sign out", use_container_width=True):
+            if st.button("Sign out", width="stretch"):
                 try:
                     st.logout()
                 except Exception:
@@ -236,7 +236,7 @@ def admin_panel():
             email = st.text_input("Email", placeholder="name@company.com")
             role = st.selectbox("Role", permissions.ROLES, index=1)
             if st.form_submit_button("Add / update", type="primary",
-                                     use_container_width=True):
+                                     width="stretch"):
                 try:
                     permissions.upsert(email, role, True)
                     st.success(f"Saved {_clean(email)}")
@@ -266,7 +266,7 @@ def admin_panel():
                 if em == me:
                     st.caption("you")
                 elif st.button("Remove", key=f"rm_{em}",
-                               use_container_width=True):
+                               width="stretch"):
                     permissions.remove(em)
                     st.rerun()
 

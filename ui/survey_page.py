@@ -105,7 +105,7 @@ def _near_village(lat, lon):
 
 
 def _gps():
-    if st.button("📍 Use my location", use_container_width=True):
+    if st.button("📍 Use my location", width="stretch"):
         st.session_state.sv_gps = True
     if not st.session_state.get("sv_gps"):
         return
@@ -129,7 +129,7 @@ def _search():
     if district == THALAVADI:
         tn = {v["village"]: v for v in _tn_villages()}
         name = c2.selectbox("Village", sorted(tn))
-        if name and st.button("Go to village", use_container_width=True):
+        if name and st.button("Go to village", width="stretch"):
             st.session_state.sv_pick = st.session_state.sv_tn = None
             st.session_state.sv_center = (tn[name]["lat"],
                                           tn[name]["lon"])
@@ -148,7 +148,7 @@ def _search():
         lgd = c1.selectbox("Village", list(by), format_func=by.get)
         num = c2.text_input("Survey no.", placeholder="151")
         go = st.form_submit_button("🔍 Show on map", type="primary",
-                                   use_container_width=True)
+                                   width="stretch")
     if go:
         try:
             with st.spinner("Asking K-GIS..."):
@@ -254,7 +254,7 @@ def _load_whole(pick):
     if sn.is_complete(pick["kgis_id"]):
         return
     if not st.button(f"Show all survey numbers in {pick['name']}",
-                     use_container_width=True,
+                     width="stretch",
                      help="About 1-3 minutes the first time, then saved "
                           "for everyone."):
         return
@@ -285,7 +285,7 @@ def _plots(pick):
                        for i, p in enumerate(pick["plots"], 1)])
     with st.form(f"sv_h_{pick['kgis_id']}_{pick['survey_no']}"):
         new = st.data_editor(
-            df, hide_index=True, use_container_width=True,
+            df, hide_index=True, width="stretch",
             disabled=["Plot", "Acres"], height=min(400, 38 * (n + 1) + 3))
         if st.form_submit_button("💾 Save hissa numbers"):
             try:
@@ -318,7 +318,7 @@ def _crop_check(geometry, lat, lon, acres, district, key):
     year = st.selectbox("Year", AVAILABLE_YEARS,
                         index=AVAILABLE_YEARS.index(DEFAULT_YEAR))
     slot = f"sv_crop_{key}_{year}"
-    if st.button("🛰 Check this land", use_container_width=True):
+    if st.button("🛰 Check this land", width="stretch"):
         st.session_state[slot] = True
     if not st.session_state.get(slot):
         return
@@ -346,7 +346,7 @@ def _crop_check(geometry, lat, lon, acres, district, key):
            {"Signal": "Irrigated (2+ methods agree)",
             "Acres": water["two_methods"],
             "% of land": round(100 * water["two_methods"] / acres)
-            if acres else 0}]), hide_index=True, use_container_width=True)
+            if acres else 0}]), hide_index=True, width="stretch")
     st.caption("Satellite estimate, not a record. Rows can overlap and "
                "need not add up. Turmeric and chilli are not detected yet.")
     if acres < sl.SMALL_AC:

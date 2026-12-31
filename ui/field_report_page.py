@@ -39,7 +39,7 @@ def _officer():
 
 
 def _gps():
-    if st.button("📍 Use my location", use_container_width=True,
+    if st.button("📍 Use my location", width="stretch",
                  type="primary"):
         st.session_state.fr_gps = True
     if not st.session_state.get("fr_gps"):
@@ -115,7 +115,7 @@ def _report_form(village, dist, gps):
         note = st.text_input("Note (optional) - no farmer names or phone "
                              "numbers")
         ok = st.form_submit_button("💾 Save report", type="primary",
-                                   use_container_width=True)
+                                   width="stretch")
     if not ok:
         return
     lat = lon = acc = None
@@ -168,7 +168,7 @@ def _checkbacks():
         for col, verdict in zip(cols, fr.VERDICTS):
             if col.button(verdict.capitalize(),
                           key=f"cb-{a['alert_id']}-{verdict}",
-                          use_container_width=True):
+                          width="stretch"):
                 row = fr.make_row(officer=_officer(), village=v,
                                   event="checkback",
                                   alert_id=a["alert_id"], verdict=verdict)

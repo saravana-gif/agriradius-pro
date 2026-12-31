@@ -133,7 +133,7 @@ def banner(placeholder):
                 st.info(msg)
         with c2:
             st.button("🔄 Refresh with latest data",
-                      use_container_width=True,
+                      width="stretch",
                       on_click=_request_refresh,
                       help="Recompute land cover and every section "
                            "shown for this area (can take a few "

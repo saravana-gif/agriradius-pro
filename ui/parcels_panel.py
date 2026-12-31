@@ -134,7 +134,7 @@ def parcels_body(as_tab=False):
                 tab = (cut.value_counts().reindex(labels)
                        .rename_axis("Parcel size")
                        .reset_index(name="Parcels"))
-                st.dataframe(tab, use_container_width=True,
+                st.dataframe(tab, width="stretch",
                              hide_index=True)
             except Exception as e:
                 st.caption(f"Distribution unavailable: {e}")
@@ -249,7 +249,7 @@ def _kgis_block(ftw_gdf):
                             "survey_overlap", "area_m2")
                 if c in joined.columns]
         st.dataframe(joined[cols].head(200),
-                     use_container_width=True, hide_index=True)
+                     width="stretch", hide_index=True)
         st.session_state.parcels_with_survey = joined
     except Exception as e:
         st.caption(f"Table unavailable: {e}")

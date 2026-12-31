@@ -1,6 +1,8 @@
 streamlit>=1.51,<2
 streamlit-folium
-folium
+# 1.1.0 sets marker icons in a way streamlit-folium drops: survey number
+# labels and pins all turn into plain blue pins (tests/test_brand.py).
+folium>=0.19,<1.1
 earthengine-api
 geemap
 geopandas

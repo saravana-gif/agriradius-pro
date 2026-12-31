@@ -33,3 +33,15 @@ def test_frame_polygon_is_balanced():
     poly = brand._notched_frame("8px")
     assert poly.count(",") == 35              # 4 corners x 9 points
     assert poly.count("(") == poly.count(")")
+
+
+def test_marker_icons_survive_streamlit_folium():
+    """folium 1.1.0 with streamlit-folium 0.29 loses them: every label
+    and pin becomes a default blue pin."""
+    import folium
+    import streamlit_folium
+
+    m = folium.Map([12, 77])
+    folium.Marker([12, 77], icon=brand.pin()).add_to(m)
+    m.get_root().render()
+    assert "setIcon" in streamlit_folium._get_map_string(m)

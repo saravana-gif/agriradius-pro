@@ -331,3 +331,57 @@ def test_page_fills_in_from_bhoomi(page, monkeypatch):
         card = survey_page._land_card(pick)
         assert ("&lt;b&gt;Asha" in card) is sees and "<b>Asha" not in card
         assert any("Hissa 1" in i.value for i in page.info) is not sees
+
+
+def test_survey_layer_has_one_switch():
+    """Two widgets for one layer reset each other mid-load."""
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        import streamlit as st
+        from ui.layer_manager import layer_manager
+        from ui.mapview import _survey_toggle
+        from utils.state import initialize_state
+        initialize_state()
+        layer_manager()
+        _survey_toggle(st.session_state.layer_visibility)
+    at = AppTest.from_function(app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert not any("Survey numbers" in c.label for c in at.checkbox)
+    at.toggle(key="layer_survey_numbers").set_value(True).run()
+    at.run()
+    assert at.session_state.layer_visibility["survey_numbers"]
+
+
+def test_click_on_the_main_map_opens_the_land(kgis):
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        import folium
+        import streamlit as st
+        from ui import mapview, multimap, survey_page as sp
+        ss = st.session_state
+        ss.setdefault("layer_visibility", {"survey_numbers": True})
+        ss.setdefault("input_method", "Manual Coordinates")
+        ss.setdefault("map_zoom", 11)
+        ss.setdefault("clicks", 0)
+        look = sp.look_up
+        sp.look_up = lambda *a: (ss.update(clicks=ss.clicks + 1), look(*a))
+        try:
+            mapview._tapped_land({"last_clicked": {"lat": 11.9,
+                                                   "lng": 76.9}})
+        finally:
+            sp.look_up = look
+        m = folium.Map()
+        sp.add_land(m, sp.saved_land(None)[0], fill=0)
+        ss.html = m.get_root().render()
+        ss.land = multimap._chosen_land()
+    at = AppTest.from_function(app, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert at.session_state.clicks == 1             # not looked up again
+    assert at.session_state.map_zoom == 16
+    assert any("Survey no. 1, Hosamalangi" in h.value for h in at.subheader)
+    assert "Survey no. 1" in at.session_state.html
+    assert at.session_state.land["label"] == "Sy. 1, Hosamalangi"
+    next(b for b in at.button if "Close land" in b.label).click().run()
+    assert at.session_state.sv_pick is None and not at.exception

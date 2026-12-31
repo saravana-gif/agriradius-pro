@@ -88,11 +88,12 @@ class MapEngine:
             ).add_to(self.map)
         return self
 
-    def add_marker(self, tooltip="Selected Location"):
+    def add_marker(self, tooltip="Selected Location", clickable=True):
 
         folium.Marker(
             [self.lat, self.lon],
-            tooltip=tooltip,
+            tooltip=tooltip if clickable else None,
+            interactive=clickable,
             icon=brand.pin()
         ).add_to(self.map)
 

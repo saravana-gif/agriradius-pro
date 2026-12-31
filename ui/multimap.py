@@ -20,7 +20,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # Registry layer ids that are map DECORATIONS, not comparable layers.
-_NOT_COMPARABLE = {"marker", "buffer", "villages"}
+_NOT_COMPARABLE = {"marker", "buffer", "villages", "survey_numbers"}
 
 SAT = "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}"
 
@@ -179,6 +179,21 @@ _VECTOR = {
 }
 
 
+def _chosen_land():
+    """The land picked on the single map, to outline in every panel.
+    Survey number only: no owner names go into the panels."""
+    from shapely.geometry import shape
+    from ui.survey_page import saved_land
+    pick = st.session_state.get("sv_pick")
+    if not (pick and st.session_state.layer_visibility.get(
+            "survey_numbers")):
+        return None
+    p = shape(pick["outline"]).representative_point()
+    return {"lat": p.y, "lon": p.x, "outline": pick["outline"],
+            "around": saved_land(None)[0],
+            "label": f"Sy. {pick['survey_no']}, {pick['name']}"}
+
+
 def multimap_view():
     ss = st.session_state
     vis = ss.layer_visibility
@@ -284,6 +299,15 @@ def multimap_view():
         "sat": SAT, "layers": layers,
     }
 
+    land = _chosen_land()
+    if land:
+        cfg.update(land=land, zoom=16)
+        st.caption(f"Every panel is centred on **{land['label']}**, "
+                   "outlined in red.")
+    elif vis.get("survey_numbers"):
+        st.caption("To compare one piece of land, click it in **Single "
+                   "map** first, then come back here.")
+
     components.html(
         _HTML.replace("__CFG__", json.dumps(cfg)),
         height=height, scrolling=False)
@@ -337,7 +361,7 @@ _HTML = """
     panel.appendChild(md); panel.appendChild(ov);
     if(i === 0){ var mb = document.createElement('div'); mb.className='master'; mb.textContent='MASTER'; panel.appendChild(mb); }
     grid.appendChild(panel);
-    var map = L.map('m' + i, {center:[CFG.lat, CFG.lon], zoom:CFG.zoom, zoomControl:(i===0), doubleClickZoom:false});
+    var map = L.map('m' + i, {center: CFG.land ? [CFG.land.lat, CFG.land.lon] : [CFG.lat, CFG.lon], zoom:CFG.zoom, zoomControl:(i===0), doubleClickZoom:false});
     L.tileLayer(CFG.sat, {maxZoom:22, maxNativeZoom:20}).addTo(map);
     if(ly.url){ L.tileLayer(ly.url, {opacity:CFG.opacity, maxZoom:22, minZoom:1, maxNativeZoom:16, zIndex:400}).addTo(map); }
     if(ly.geojson){
@@ -350,6 +374,10 @@ _HTML = """
             {sticky:true, className:'', opacity:0.95}); }
         }
       }).addTo(map);
+    }
+    if(CFG.land){
+      if(CFG.land.around){ L.geoJSON(CFG.land.around, {interactive:false, style:{color:'#ffd54f', weight:1, fillOpacity:0}}).addTo(map); }
+      L.geoJSON(CFG.land.outline, {interactive:false, style:{color:'#ff3d00', weight:3, fillOpacity:0}}).addTo(map);
     }
     if(CFG.radius_m > 0){ L.circle([CFG.lat, CFG.lon], {radius:CFG.radius_m, color:'#22D3EE', weight:2, fill:false}).addTo(map); }
     map.on('dblclick', function(){ toggleExpand(i); });

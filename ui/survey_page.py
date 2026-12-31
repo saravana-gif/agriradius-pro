@@ -1,7 +1,8 @@
-"""Survey numbers page: tap the land, or search village + number.
+"""Survey numbers: tap the land, or search village + number.
 
-A page of its own, not a panel on the main map, because every tap
-there reruns the heavy analysis tabs. Built for a phone.
+survey_page() is a light page for the field. The main map reuses
+add_land(), new_tap(), look_up() and details(), so the land can be seen
+together with the other layers.
 """
 
 import json
@@ -51,7 +52,7 @@ def _select(s):
     st.session_state.sv_point = None
 
 
-def _look_up(lat, lon):
+def look_up(lat, lon):
     """Point -> survey number (Karnataka) or village only (elsewhere)."""
     try:
         with st.spinner("Finding the survey number..."):
@@ -139,7 +140,7 @@ def _gps():
     if loc and loc.get("coords"):
         st.session_state.sv_gps = False
         c = loc["coords"]
-        _look_up(c["latitude"], c["longitude"])
+        look_up(c["latitude"], c["longitude"])
         st.rerun()
     st.caption("Waiting for the phone's location - allow it when asked.")
 
@@ -158,7 +159,7 @@ def _paste():
             st.warning("No location found in that. Paste a Google Maps "
                        "link, or coordinates like 11.9261, 76.9437.")
             return
-        _look_up(*hit)
+        look_up(*hit)
         st.rerun()
 
 
@@ -260,28 +261,25 @@ def _land_card(pick):
             + "<br>".join(out) + "</div>")
 
 
-def _map():
-    import folium
-    from streamlit_folium import st_folium
-    from ui.map_engine import MapEngine
+def saved_land(bounds):
+    """Numbers to draw: the open village if there is one, else what is
+    saved inside the box. (GeoJSON or None, total)."""
+    pick = st.session_state.get("sv_pick")
+    return (sn.geojson(kgis_id=pick["kgis_id"]) if pick
+            else sn.geojson(bounds=bounds))
 
+
+def add_land(m, gj, line="#ffd54f", fill=0.12):
+    """Draw survey numbers and the chosen land on a folium map. Nothing
+    here takes clicks, so a tap always reaches the map itself."""
+    import folium
     pick = st.session_state.get("sv_pick")
     tn = st.session_state.get("sv_tn")
-    lat, lon = st.session_state.get("sv_center", START)
-    engine = MapEngine(lat, lon, zoom=st.session_state.get("sv_zoom", 13),
-                       basemap="Satellite")
-    m = engine.map
-
-    # The open village if there is one, else what is saved nearby.
-    pad = 0.03
-    gj, total = (sn.geojson(kgis_id=pick["kgis_id"]) if pick else
-                 sn.geojson(bounds=(lon - pad, lat - pad, lon + pad,
-                                    lat + pad)))
     if gj:
         folium.GeoJson(
             gj, name="Survey numbers", interactive=False,
-            style_function=lambda f: {"color": "#ffd54f", "weight": 1.2,
-                                      "fillOpacity": 0.03}).add_to(m)
+            style_function=lambda f: {"color": line, "weight": 1.2,
+                                      "fillOpacity": 0}).add_to(m)
         _add_labels(m, gj["features"])
     if pick:
         folium.GeoJson(
@@ -296,20 +294,20 @@ def _map():
             {"type": "Feature", "properties": {},
              "geometry": pick["outline"]}, interactive=False,
             style_function=lambda f: {"color": "#ff3d00", "weight": 3,
-                                      "fillOpacity": 0.12}).add_to(m)
+                                      "fillOpacity": fill}).add_to(m)
         at = st.session_state.get("sv_point")
         if not at:
             from shapely.geometry import shape
             p = shape(pick["outline"]).representative_point()
             at = (p.y, p.x)
-        folium.Marker(at, icon=brand.pin()).add_to(m)
+        folium.Marker(at, icon=brand.pin(), interactive=False).add_to(m)
         # A marker, not a Leaflet popup: a popup opened before the map
         # moves to the land stays behind at the old place.
-        folium.Marker(at, icon=folium.DivIcon(
+        folium.Marker(at, interactive=False, icon=folium.DivIcon(
             icon_size=(0, 0), class_name="sycard",
             html=_land_card(pick))).add_to(m)
     if tn:
-        folium.Marker([tn["lat"], tn["lon"]],
+        folium.Marker([tn["lat"], tn["lon"]], interactive=False,
                       icon=brand.pin()).add_to(m)
     for p in sn.point_labels():
         folium.CircleMarker(
@@ -317,19 +315,42 @@ def _map():
             tooltip=f"Sy. {p['survey_no']}"
                     f"{'/' + p['hissa'] if p['hissa'] else ''}").add_to(m)
 
+
+def new_tap(out):
+    """(lat, lon) of a click not handled yet, else None. Shared by both
+    maps, so the same click is never looked up twice."""
+    c = (out or {}).get("last_clicked")
+    if not c:
+        return None
+    tap = (round(c["lat"], 6), round(c["lng"], 6))
+    if tap == st.session_state.get("sv_tap"):
+        return None
+    st.session_state.sv_tap = tap
+    return tap
+
+
+def _map():
+    from streamlit_folium import st_folium
+    from ui.map_engine import MapEngine
+
+    lat, lon = st.session_state.get("sv_center", START)
+    engine = MapEngine(lat, lon, zoom=st.session_state.get("sv_zoom", 13),
+                       basemap="Satellite")
+    m = engine.map
+    pad = 0.03
+    gj, total = saved_land((lon - pad, lat - pad, lon + pad, lat + pad))
+    add_land(m, gj)
+
     out = st_folium(m, height=460, use_container_width=True,
                     center=(lat, lon),
                     zoom=st.session_state.get("sv_zoom", 13),
                     returned_objects=["last_clicked"], key="sv_map")
     if gj and total > len(gj["features"]):
         st.caption(f"Showing {len(gj['features']):,} of {total:,}.")
-    c = (out or {}).get("last_clicked")
-    if c:
-        tap = (round(c["lat"], 6), round(c["lng"], 6))
-        if tap != st.session_state.get("sv_tap"):
-            st.session_state.sv_tap = tap
-            _look_up(*tap)
-            st.rerun()
+    tap = new_tap(out)
+    if tap:
+        look_up(*tap)
+        st.rerun()
 
 
 def _load_whole(pick):
@@ -615,24 +636,33 @@ def _tn_card(tn):
                 f"tn_{lat:.5f}_{lon:.5f}")
 
 
+def message():
+    msg = st.session_state.pop("sv_msg", None)
+    if msg:
+        st.warning(msg)
+
+
+def details():
+    """Everything known about the chosen land. False if none is chosen."""
+    if st.session_state.get("sv_pick"):
+        _card(st.session_state.sv_pick)
+    elif st.session_state.get("sv_tn"):
+        _tn_card(st.session_state.sv_tn)
+    else:
+        return False
+    return True
+
+
 def survey_page():
     st.title("Survey numbers")
     st.caption("Tap the land on the map, paste a Google Maps location, or "
                "search by village and number.")
-    came_from_map = st.session_state.pop("sv_go", None)
-    if came_from_map:
-        _look_up(*came_from_map)
-    msg = st.session_state.pop("sv_msg", None)
-    if msg:
-        st.warning(msg)
+    message()
     _gps()
     _paste()
     with st.expander("Search by village and survey number"):
         _search()
     _map()
-    if st.session_state.get("sv_pick"):
-        _card(st.session_state.sv_pick)
-    elif st.session_state.get("sv_tn"):
-        _tn_card(st.session_state.sv_tn)
+    details()
     st.divider()
     st.caption(sn.DISCLAIMER)

@@ -4,6 +4,8 @@ from streamlit_folium import st_folium
 from gee.tiles import fresh_tile_url
 from ui.map_engine import MapEngine
 
+LAND_ZOOM = 16          # close enough to see one survey number
+
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=4)
 def _district_gdf(state_key, district):
@@ -128,6 +130,34 @@ def _render_map(engine):
             st.session_state.map_zoom = map_data["zoom"]
 
 
+def _survey_toggle(vis):
+    """The survey layer's only switch. It is here, not in the sidebar
+    list: two switches for one layer reset each other when a click lands
+    while the page is still loading."""
+    vis["survey_numbers"] = st.toggle(
+        "🧾 Survey numbers: click land to see its details",
+        value=bool(vis.get("survey_numbers")), key="layer_survey_numbers")
+
+
+def _tapped_land(map_data):
+    """Look up a new click, then show the chosen land under the map."""
+    from ui import survey_page as sp
+    tap = sp.new_tap(map_data)
+    if tap:
+        sp.look_up(*tap)
+        if st.session_state.input_method == "Map Click":
+            st.session_state.lat, st.session_state.lon = tap
+        if (st.session_state.get("map_zoom") or 0) < LAND_ZOOM:
+            st.session_state.map_center = list(tap)
+            st.session_state.map_zoom = LAND_ZOOM
+        st.rerun()
+    if sp.details():
+        if st.button("✖ Close land details"):
+            st.session_state.sv_pick = st.session_state.sv_tn = None
+            st.rerun()
+        st.divider()
+
+
 def mapview():
 
     vis = st.session_state.layer_visibility
@@ -142,6 +172,7 @@ def mapview():
         help="Compare shows every ticked overlay layer in its own panel "
              "with synced or independent zoom and a full-screen option.",
     )
+    _survey_toggle(vis)
     if view_mode == "Compare layers (grid)":
         from ui.multimap import multimap_view
         multimap_view()
@@ -180,7 +211,8 @@ def mapview():
         return
 
     if vis.get("marker"):
-        engine.add_marker()
+        # Under the survey layer the pin must let the click through.
+        engine.add_marker(clickable=not vis.get("survey_numbers"))
 
     # The buffer circle only makes sense in Area mode.
     if vis.get("buffer") and \
@@ -214,7 +246,9 @@ def mapview():
                 gdf = gdf.head(MAX_VILLAGES)
             engine.add_villages(
                 gdf,
-                popup_fields=["vilname11", "sdtname", "dtname", "stname"],
+                # A popup swallows the click the survey layer needs.
+                popup_fields=None if vis.get("survey_numbers") else [
+                    "vilname11", "sdtname", "dtname", "stname"],
                 popup_aliases=["Village", "Taluk", "District", "State"],
             )
         except Exception as e:
@@ -604,25 +638,25 @@ def mapview():
 
     if vis.get("survey_numbers"):
 
-        # Draws only what is already saved: the map never sweeps K-GIS.
+        # Draws what is already saved plus the land tapped: the map never
+        # sweeps K-GIS.
         try:
             from core import survey_numbers as sn
             from core.field_boundaries import _bbox
+            from ui import survey_page as sp
 
-            gj, total = sn.geojson(bounds=_bbox(
+            gj, total = sp.saved_land(_bbox(
                 float(st.session_state.lat), float(st.session_state.lon),
                 float(st.session_state.get("radius", 10))))
-            if gj:
-                engine.add_choropleth(
-                    gj, "Survey numbers", fill_opacity=0.08,
-                    tooltip_aliases=["Survey number", "Extent"])
-                st.caption(
-                    f"{len(gj['features']):,} of {total:,} saved survey "
-                    f"numbers drawn. {sn.DISCLAIMER}")
-            else:
-                st.caption("No survey numbers opened in this area yet.")
-            st.page_link("pages/3_Survey_numbers.py",
-                         label="Open the Survey numbers page", icon="🧾")
+            # Yellow is lost on a pale street map; the chosen land is not
+            # filled, so the layer under it keeps its true colour.
+            sp.add_land(engine.map, gj, fill=0, line=(
+                "#ffd54f" if "atellite" in st.session_state.basemap
+                or "ybrid" in st.session_state.basemap else "#212721"))
+            st.caption(
+                "Click any land outside a town to see its survey number and "
+                "details. Your other layers stay on. " + sn.DISCLAIMER)
+            sp.message()
         except Exception as e:
             st.warning(f"Could not load the survey numbers layer: {e}")
 
@@ -722,15 +756,8 @@ def mapview():
         if map_data.get("zoom") is not None:
             st.session_state.map_zoom = map_data["zoom"]
 
-    # Survey number of the tapped place, else of the selected point.
-    tap = (map_data or {}).get("last_clicked")
-    if st.button("🧾 Survey number and owner details here",
-                 help="Click the land on the map first, or use the "
-                      "selected location."):
-        st.session_state.sv_go = (
-            (tap["lat"], tap["lng"]) if tap
-            else (st.session_state.lat, st.session_state.lon))
-        st.switch_page("pages/3_Survey_numbers.py")
+    if vis.get("survey_numbers"):
+        _tapped_land(map_data)
 
     # Map click
     if (

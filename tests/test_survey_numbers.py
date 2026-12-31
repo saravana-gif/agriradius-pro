@@ -351,6 +351,36 @@ def test_survey_layer_is_a_tick_box_like_the_others():
     assert at.session_state.layer_visibility["survey_numbers"]
 
 
+def test_button_ticks_the_box_and_opens_the_clicked_land():
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        from types import SimpleNamespace
+        import streamlit as st
+        from ui import mapview
+        from ui.layer_manager import layer_manager
+        from utils.state import initialize_state
+        initialize_state()
+        layer_manager()
+        ss = st.session_state
+        ss.setdefault("looked", [])
+        ss.setdefault("map_0", {"last_clicked": {"lat": 11.9, "lng": 76.9}})
+        if ss.layer_visibility["survey_numbers"]:
+            mapview._follow_location(SimpleNamespace(
+                look_up=lambda *a: ss.looked.append(a),
+                selection=lambda: ss.looked[-1]))
+        else:
+            st.button("show", on_click=mapview._show_survey_numbers)
+    at = AppTest.from_function(app, default_timeout=60).run()
+    next(b for b in at.button if b.label == "show").click().run()
+    assert not at.exception, at.exception
+    assert at.checkbox(key="layer_survey_numbers").value
+    at.run()
+    assert at.session_state.looked == [(11.9, 76.9)]
+    at.checkbox(key="layer_survey_numbers").uncheck().run()
+    assert not at.session_state.layer_visibility["survey_numbers"]
+
+
 def test_ticking_the_layer_moves_the_map_close_enough_to_read():
     """In a town the exact spot has no number, and the map used to stay
     so far out that the numbers around it could not be seen."""

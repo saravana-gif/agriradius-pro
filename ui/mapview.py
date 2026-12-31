@@ -130,12 +130,24 @@ def _render_map(engine):
             st.session_state.map_zoom = map_data["zoom"]
 
 
+def _show_survey_numbers():
+    """Ticks the layer's box, and opens the land last clicked. Run as a
+    callback, so the box stays the layer's only switch."""
+    from ui.survey_page import new_tap
+    st.session_state["layer_survey_numbers"] = True
+    st.session_state.sv_go = new_tap(st.session_state.get(
+        f"map_{st.session_state.get('map_refresh', 0)}"))
+
+
 def _follow_location(sp):
     """A place searched or typed in the sidebar is a selection too."""
     here = (st.session_state.lat, st.session_state.lon)
     before = st.session_state.get("sv_followed")
     st.session_state.sv_followed = here
-    if before != here and (before or not sp.selection()):
+    go = st.session_state.pop("sv_go", None)
+    if go:
+        sp.look_up(*go)
+    elif before != here and (before or not sp.selection()):
         sp.look_up(*here)
     # Ticking the layer or choosing a place moves the map there: from
     # further out the borders and numbers are too small to see.
@@ -181,6 +193,12 @@ def mapview():
         help="Compare shows every ticked overlay layer in its own panel "
              "with synced or independent zoom and a full-screen option.",
     )
+    if not vis.get("survey_numbers") and st.session_state.get(
+            "mode", "Area (radius)") == "Area (radius)":
+        st.button("🧾 Show survey numbers and land borders",
+                  type="primary", on_click=_show_survey_numbers,
+                  help="Click land on the map first to open that land. "
+                       "Untick the layer in the sidebar to hide it.")
     if view_mode == "Compare layers (grid)":
         from ui.multimap import multimap_view
         multimap_view()

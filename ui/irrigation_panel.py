@@ -141,7 +141,7 @@ def _village_block(lat, lon, radius, year):
                "(payload cap) - reduce the radius for full coverage."
                if s.get("truncated") else ""))
 
-    st.dataframe(df, use_container_width=True, hide_index=True,
+    st.dataframe(df, width="stretch", hide_index=True,
                  height=420)
     st.download_button(
         "📥 Village irrigation (CSV)",
@@ -268,7 +268,7 @@ def _census_block(vdf):
             rows.append(row)
         if rows:
             st.dataframe(pd.DataFrame(rows),
-                         use_container_width=True, hide_index=True,
+                         width="stretch", hide_index=True,
                          height=300)
             st.caption(
                 "Counted structures beside the measured irrigated "
@@ -287,7 +287,7 @@ def _census_block(vdf):
         table = mi_census.area_table(dists)
         if table:
             st.dataframe(pd.DataFrame(table),
-                         use_container_width=True, hide_index=True)
+                         width="stretch", hide_index=True)
             st.caption(
                 f"This census resource publishes at **{level}** level, "
                 f"so it is shown at that level rather than pretending "
@@ -514,7 +514,7 @@ def _satellite_block(lat, lon, radius, year, summary):
         [[r[0], (f"{r[1]:,.0f} ac" if r[1] is not None else "n/a"),
           r[2]] for r in rows],
         columns=["Method", "Irrigated area", "How much to trust it"])
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
 
     # --- Accuracy: what to expect, and how it did against records ---
     st.markdown("#### 🎯 How accurate is this here?")
@@ -638,7 +638,7 @@ def irrigation_body(as_tab=False):
         st.markdown("#### 🏛️ District detail")
         rank = irrigation.rankings(names)
         if rank:
-            st.dataframe(pd.DataFrame(rank), use_container_width=True,
+            st.dataframe(pd.DataFrame(rank), width="stretch",
                          hide_index=True)
         st.caption(
             f"Districts in view: {', '.join(summary['districts'])} · "
@@ -669,7 +669,7 @@ def irrigation_body(as_tab=False):
             st.dataframe(
                 pd.DataFrame(irrigation.GLOSSARY,
                              columns=["Term", "Meaning"]),
-                use_container_width=True, hide_index=True)
+                width="stretch", hide_index=True)
 
 
 def irrigation_panel():

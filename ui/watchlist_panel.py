@@ -21,7 +21,7 @@ def watchlist_body():
             placeholder="e.g. Chamarajanagar 38 km")
     with c2:
         st.write("")
-        if st.button("📌 Save snapshot", use_container_width=True,
+        if st.button("📌 Save snapshot", width="stretch",
                      key="wl_save"):
             key, msg = W.save_snapshot(dict(st.session_state),
                                        name=name or None)
@@ -68,7 +68,7 @@ def watchlist_body():
                            else f"{r['delta']:+,.0f} {r['unit']}"),
                 "Reading": r["verdict"],
             })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True,
+        st.dataframe(pd.DataFrame(rows), width="stretch",
                      hide_index=True)
     except Exception as e:
         st.caption(f"Comparison table unavailable: {e}")

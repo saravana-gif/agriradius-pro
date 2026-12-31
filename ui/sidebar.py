@@ -43,7 +43,7 @@ def sidebar():
         value=st.session_state.search_location
     )
 
-    if st.button("Search Place", use_container_width=True):
+    if st.button("Search Place", width="stretch"):
 
         result = search_place(place)
 
@@ -56,7 +56,7 @@ def sidebar():
             st.error("Location not found")
 
     if st.button("✨ Try a sample area (Pollachi)",
-                 use_container_width=True,
+                 width="stretch",
                  help="Loads a demo coconut belt so you can explore "
                       "the app instantly — then hit a layer or Run."):
         st.session_state.lat = 10.6588
@@ -73,7 +73,7 @@ def sidebar():
     )
 
     if st.button("📍 Set from Google Location",
-                 use_container_width=True):
+                 width="stretch"):
         from core.location import parse_location
         loc = parse_location(gmap)
         if loc:
@@ -136,7 +136,7 @@ def sidebar():
 
     if mode == "Area (radius)":
 
-        if st.button("🔍 Analyze This Area", use_container_width=True,
+        if st.button("🔍 Analyze This Area", width="stretch",
                      type="primary",
                      help="Compute land cover for the buffer around "
                           "the selected point"):
@@ -249,7 +249,7 @@ def _multi_point_inputs():
         height=120,
         key="multi_points_text",
     )
-    if st.button("⚖️ Compare points", use_container_width=True,
+    if st.button("⚖️ Compare points", width="stretch",
                  type="primary"):
         pts = []
         for line in str(txt).replace(";", "\n").splitlines():
@@ -298,7 +298,7 @@ def _district_inputs():
         key=f"region_district_{skey}",
     )
 
-    if st.button("📊 Open district report", use_container_width=True,
+    if st.button("📊 Open district report", width="stretch",
                  type="primary"):
         st.session_state.region = {
             "kind": "district", "state": skey, "district": dist}
@@ -324,7 +324,7 @@ def _state_inputs():
         format_func=lambda k: labels[k],
         key="region_state",
     )
-    if st.button("🏛️ Open state report", use_container_width=True,
+    if st.button("🏛️ Open state report", width="stretch",
                  type="primary"):
         st.session_state.region = {"kind": "state", "state": skey}
         st.rerun()

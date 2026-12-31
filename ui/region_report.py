@@ -20,7 +20,7 @@ def _score_table(rows, cols, height=None):
     df = pd.DataFrame(rows)
     df.insert(0, "rank", range(1, len(df) + 1))
     df = df[["rank"] + cols]
-    st.dataframe(df, use_container_width=True, hide_index=True,
+    st.dataframe(df, width="stretch", hide_index=True,
                  height=height)
 
 
@@ -93,7 +93,7 @@ def district_report():
                     if str(v) not in ("nan", "None", "")}
             st.dataframe(pd.DataFrame([show]).T.rename(
                 columns={0: "Head (2019 census)"}),
-                use_container_width=True)
+                width="stretch")
         else:
             st.caption("No livestock census row matched this district.")
     except Exception:
@@ -159,7 +159,7 @@ def _irrigation_section(skey, dist):
                 for col, label in irrigation.SOURCES
                 if prof["sources"].get(col)]
         if rows:
-            st.dataframe(pd.DataFrame(rows), use_container_width=True,
+            st.dataframe(pd.DataFrame(rows), width="stretch",
                          hide_index=True)
         note = irrigation.targeting_note(
             irrigation.area_summary([dist]))
@@ -235,7 +235,7 @@ def _irrigation_section(skey, dist):
                 + (" Only the villages nearest the centre were "
                    "measured (payload cap)." if s.get("truncated")
                    else ""))
-        st.dataframe(df, use_container_width=True, hide_index=True,
+        st.dataframe(df, width="stretch", hide_index=True,
                      height=420)
         st.download_button(
             "📥 Village irrigation (CSV)",
@@ -311,7 +311,7 @@ def multipoint_report():
             except Exception:
                 rows.append({"lat": lat, "lon": lon,
                              "village": "lookup failed"})
-    st.dataframe(pd.DataFrame(rows), use_container_width=True,
+    st.dataframe(pd.DataFrame(rows), width="stretch",
                  hide_index=True)
     st.caption(
         "Soil score/notes come from measured SHC lab samples of each "

@@ -76,7 +76,7 @@ def _summary_tab(df):
 
     st.dataframe(
         df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -94,7 +94,7 @@ def _confidence_check():
             "agree (green) and disagree (yellow)."
         )
 
-        if st.button("Run Cross-Check", use_container_width=True):
+        if st.button("Run Cross-Check", width="stretch"):
 
             try:
                 st.session_state.crosscheck = cropland_crosscheck(
@@ -162,7 +162,7 @@ def _village_insights_section():
         "Slow (1-3 min) - best with radius <= 25 km."
     )
 
-    if st.button("🧠 Compute Village Insights", use_container_width=True):
+    if st.button("🧠 Compute Village Insights", width="stretch"):
 
         from gee.village_stats import village_insights
 
@@ -201,7 +201,7 @@ def _village_insights_section():
 
     st.dataframe(
         vi,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=400
     )
@@ -211,7 +211,7 @@ def _village_insights_section():
         vi.to_csv(index=False).encode("utf-8"),
         file_name="Village_Crop_Insights.csv",
         mime="text/csv",
-        use_container_width=True
+        width="stretch"
     )
 
 
@@ -226,7 +226,7 @@ def _stability_check():
             "evidence of correctness, no ground data needed."
         )
 
-        if st.button("Check Stability", use_container_width=True):
+        if st.button("Check Stability", width="stretch"):
 
             from gee.stability import cropland_stability
 
@@ -275,7 +275,7 @@ def _sourcing_score_section():
         st.info("Run Village Insights above to enable scoring.")
         return
 
-    if st.button("🏆 Rank Villages", use_container_width=True,
+    if st.button("🏆 Rank Villages", width="stretch",
                  type="primary"):
 
         from core.scoring import score_villages
@@ -317,7 +317,7 @@ def _sourcing_score_section():
     c2.metric("Villages Ranked", len(scores))
     c3.metric("Avg Score", f"{scores['Score'].mean():.1f}")
 
-    st.dataframe(scores, use_container_width=True, hide_index=True,
+    st.dataframe(scores, width="stretch", hide_index=True,
                  height=400)
 
     st.download_button(
@@ -325,7 +325,7 @@ def _sourcing_score_section():
         scores.to_csv(index=False).encode("utf-8"),
         file_name="Village_Sourcing_Scores.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -357,7 +357,7 @@ def _villages_tab():
 
     st.dataframe(
         df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=350
     )
@@ -378,7 +378,7 @@ def _charts_tab(df):
             names="Land Cover",
             title="Land Cover Distribution"
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with right:
         fig2 = px.bar(
@@ -387,7 +387,7 @@ def _charts_tab(df):
             y="Area (acres)",
             title="Area by Land Cover"
         )
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
 
 def _area_report_bytes(df, villages):
@@ -667,7 +667,7 @@ def _downloads_tab(df):
 
     with c1:
         if st.button("📄 Build Full PDF Report",
-                     use_container_width=True, type="primary"):
+                     width="stretch", type="primary"):
             try:
                 _build_full_report("pdf", with_maps=with_maps)
             except Exception as e:
@@ -675,7 +675,7 @@ def _downloads_tab(df):
 
     with c2:
         if st.button("📊 Build Full Excel Report",
-                     use_container_width=True, type="primary"):
+                     width="stretch", type="primary"):
             try:
                 # Excel has no images at all, so maps never apply.
                 _build_full_report("excel", with_maps=False)
@@ -696,7 +696,7 @@ def _downloads_tab(df):
             st.session_state["full_pdf_bytes"],
             file_name="AgriRadius_Full_Report.pdf",
             mime="application/pdf",
-            use_container_width=True,
+            width="stretch",
         )
 
     if st.session_state.get("full_excel_bytes"):
@@ -710,7 +710,7 @@ def _downloads_tab(df):
             st.session_state["full_excel_bytes"],
             file_name="AgriRadius_Full_Report.xlsx",
             mime=XLSX_MIME,
-            use_container_width=True,
+            width="stretch",
         )
 
     notes = st.session_state.get("full_notes")
@@ -731,7 +731,7 @@ def _paddy_check():
             "(radar)' map layer to see them in cyan."
         )
 
-        if st.button("Detect Paddy", use_container_width=True):
+        if st.button("Detect Paddy", width="stretch"):
 
             from gee.paddy import paddy_stats
 
@@ -772,7 +772,7 @@ def _plantation_check():
         )
 
         run = st.button("Detect Plantations",
-                        use_container_width=True)
+                        width="stretch")
 
         # Auto-run when the map layer is switched on
         layer_on = st.session_state.layer_visibility.get("plantation")
@@ -834,7 +834,7 @@ def _harvest_window_block(df, insight):
     try:
         import pandas as pd
         st.dataframe(pd.DataFrame(rows[1:], columns=rows[0]),
-                     use_container_width=True, hide_index=True)
+                     width="stretch", hide_index=True)
     except Exception:
         pass
     st.caption(res.get("basis") or "")
@@ -902,7 +902,7 @@ def _crop_cycle_tab():
         "crop cycles farmland in this buffer supports."
     )
 
-    if st.button("🌱 Run Crop Cycle Analysis", use_container_width=True):
+    if st.button("🌱 Run Crop Cycle Analysis", width="stretch"):
 
         from gee.ndvi import ndvi_monthly_series
 
@@ -955,7 +955,7 @@ def _crop_cycle_tab():
     )
     fig.add_hline(y=0.4, line_dash="dot",
                   annotation_text="crop peak threshold")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _rainfall_tab():
@@ -967,7 +967,7 @@ def _rainfall_tab():
     )
     dv.st_caption("rainfall")
 
-    if st.button("🌧️ Analyze Rainfall", use_container_width=True):
+    if st.button("🌧️ Analyze Rainfall", width="stretch"):
 
         from gee.rainfall import rainfall_monthly
 
@@ -1022,7 +1022,7 @@ def _rainfall_tab():
         )
         fig.add_hline(y=r["mean_annual_mm"], line_dash="dot",
                       annotation_text="average")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with right:
         recent = df.tail(36)
@@ -1032,7 +1032,7 @@ def _rainfall_tab():
             y="Rainfall (mm)",
             title="Monthly Rainfall (last 3 years)",
         )
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
 
 def _live_conditions():
@@ -1044,7 +1044,7 @@ def _live_conditions():
         "refresh every 5 min, or pull on demand.")
     lc2.toggle("Auto 5m", key="live_auto",
                help="Auto-refresh live metrics every 5 minutes.")
-    if lc3.button("🔄 Refresh", use_container_width=True):
+    if lc3.button("🔄 Refresh", width="stretch"):
         st.session_state.live_nonce = \
             st.session_state.get("live_nonce", 0) + 1
 
@@ -1136,7 +1136,7 @@ def _forecast_tab():
 
     # Fetch only on click, so a slow weather server can't block the
     # rest of the page.
-    if st.button("⛅ Get Forecast", use_container_width=True,
+    if st.button("⛅ Get Forecast", width="stretch",
                  type="primary"):
         try:
             st.session_state.forecast_days = get_forecast(
@@ -1201,7 +1201,7 @@ def _forecast_tab():
         title="Daily Rainfall Forecast (mm)",
         labels={"date": "", "rain_mm": "mm"},
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     fig2 = px.line(
         fdf,
@@ -1211,7 +1211,7 @@ def _forecast_tab():
         labels={"date": "", "value": "°C"},
         markers=True,
     )
-    st.plotly_chart(fig2, use_container_width=True)
+    st.plotly_chart(fig2, width="stretch")
 
 
 def _soil_card_section(villages):
@@ -1278,7 +1278,7 @@ def _soil_card_section(villages):
             observer = st.text_input("Observer", key="shc_observer")
 
         submitted = st.form_submit_button(
-            "💾 Save Soil Card", use_container_width=True,
+            "💾 Save Soil Card", width="stretch",
             type="primary")
 
     if submitted:
@@ -1307,7 +1307,7 @@ def _soil_card_section(villages):
 
     st.write(f"**{len(cards)} soil cards recorded**")
 
-    st.dataframe(cards, use_container_width=True, hide_index=True,
+    st.dataframe(cards, width="stretch", hide_index=True,
                  height=250)
 
     st.download_button(
@@ -1315,7 +1315,7 @@ def _soil_card_section(villages):
         cards.to_csv(index=False).encode("utf-8"),
         file_name="Soil_Health_Cards.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -1401,7 +1401,7 @@ def _onsite_capture():
         "location prompt, answer what you can (skip the rest), and save. "
         "One tap per field.")
 
-    if st.button("📍 Get my location", use_container_width=True):
+    if st.button("📍 Get my location", width="stretch"):
         st.session_state.want_gps = True
 
     lat = lon = acc = None
@@ -1435,7 +1435,7 @@ def _onsite_capture():
         observer = st.text_input("Your name - optional")
         saved = st.form_submit_button("💾 Save this point",
                                       type="primary",
-                                      use_container_width=True)
+                                      width="stretch")
 
     if saved:
         if not lat or not lon:
@@ -1535,13 +1535,13 @@ def _upload_points_section():
         st.markdown(f"**Detected {len(out)} valid points** "
                     f"(lat=`{lat_c}`, lon=`{lon_c}`, "
                     f"crop=`{crop_c or 'none'}`):")
-        st.dataframe(out.head(50), use_container_width=True,
+        st.dataframe(out.head(50), width="stretch",
                      hide_index=True)
 
         observer = st.text_input("Your name (observer)",
                                  key="gt_up_observer")
         if st.button("💾 Save these points", type="primary",
-                     use_container_width=True, disabled=out.empty):
+                     width="stretch", disabled=out.empty):
             import datetime
             today = datetime.date.today().isoformat()
             rows = [{
@@ -1561,7 +1561,7 @@ def _upload_points_section():
     stored = load_labeled_points()
     st.caption(f"📚 {len(stored)} labelled points collected so far.")
     if not stored.empty:
-        st.dataframe(stored.tail(50), use_container_width=True,
+        st.dataframe(stored.tail(50), width="stretch",
                      hide_index=True)
         st.download_button(
             "⬇️ Download all labelled points (CSV)",
@@ -1606,7 +1606,7 @@ def _classifier_section():
         "Nagamangala, Channapatna, Hiriyur) if the count is low.")
 
     if st.button("🥥 Train coconut model from ground truth",
-                 use_container_width=True, type="primary",
+                 width="stretch", type="primary",
                  disabled=n_coco < 30):
         try:
             st.session_state.classifier_result = \
@@ -1639,7 +1639,7 @@ def _classifier_section():
             height=140, key="clf_points_text")
 
         if st.button("🧠 Train from these points",
-                     use_container_width=True, type="primary"):
+                     width="stretch", type="primary"):
             pts, grps = parse_labeled_points(ptext)
             if not can_train(pts, grps):
                 st.error(
@@ -1669,7 +1669,7 @@ def _classifier_section():
             "way it does, or for tuning thresholds.")
         prow = st.text_input("lat, lon", key="probe_pt",
                              placeholder="10.6588, 77.0089")
-        if st.button("Read features", use_container_width=True):
+        if st.button("Read features", width="stretch"):
             try:
                 a, b = prow.replace(";", ",").split(",")[:2]
                 vals = probe(float(a), float(b),
@@ -1677,7 +1677,7 @@ def _classifier_section():
                 st.dataframe(
                     pd.DataFrame(vals.items(),
                                  columns=["Feature", "Value"]),
-                    use_container_width=True, hide_index=True)
+                    width="stretch", hide_index=True)
             except Exception as e:
                 st.error(f"Probe failed: {e}")
 
@@ -1711,7 +1711,7 @@ def _classifier_section():
         )
         return
 
-    if st.button("🧠 Train & Map", use_container_width=True,
+    if st.button("🧠 Train & Map", width="stretch",
                  type="primary"):
         try:
             st.session_state.classifier_result = train_and_classify(
@@ -1796,7 +1796,7 @@ def _crop_observation_section(villages):
         notes = st.text_input("Notes (optional)")
 
         submitted = st.form_submit_button(
-            "💾 Save Observation", use_container_width=True,
+            "💾 Save Observation", width="stretch",
             type="primary")
 
     if submitted:
@@ -1827,7 +1827,7 @@ def _crop_observation_section(villages):
 
     st.write(f"**{len(gt)} observations recorded**")
 
-    st.dataframe(gt, use_container_width=True, hide_index=True,
+    st.dataframe(gt, width="stretch", hide_index=True,
                  height=250)
 
     st.download_button(
@@ -1835,7 +1835,7 @@ def _crop_observation_section(villages):
         gt.to_csv(index=False).encode("utf-8"),
         file_name="Ground_Truth.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
 
     insights = st.session_state.get("village_insights")
@@ -1864,7 +1864,7 @@ def _crop_observation_section(villages):
     c2.metric("Villages Scored", len(cmp))
     c3.metric("Matches", int(cmp["Match"].sum()))
 
-    st.dataframe(cmp, use_container_width=True, hide_index=True)
+    st.dataframe(cmp, width="stretch", hide_index=True)
 
     if acc < 60 and len(cmp) >= 10:
         st.warning(
@@ -1884,7 +1884,7 @@ def _soil_tab():
     )
     dv.st_caption("soil")
 
-    if st.button("🧪 Read Soil Profile", use_container_width=True):
+    if st.button("🧪 Read Soil Profile", width="stretch"):
 
         from gee.soil import soil_profile
 
@@ -1939,7 +1939,7 @@ def _soil_tab():
     )
 
     if st.button("🏘️ Compute Per-Village Soil",
-                 use_container_width=True):
+                 width="stretch"):
 
         from gee.soil import village_soil
 
@@ -1969,7 +1969,7 @@ def _soil_tab():
                 "real source of P, K and water level."
             )
 
-        st.dataframe(vsoil, use_container_width=True,
+        st.dataframe(vsoil, width="stretch",
                      hide_index=True, height=350)
 
         st.download_button(
@@ -1977,7 +1977,7 @@ def _soil_tab():
             vsoil.to_csv(index=False).encode("utf-8"),
             file_name="Village_Soil_Profile.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
 
     st.divider()
@@ -1993,7 +1993,7 @@ def _soil_tab():
     )
 
     if st.button("Read Soil Temperature & Moisture",
-                 use_container_width=True):
+                 width="stretch"):
 
         from gee.climate import soil_climate
 
@@ -2036,7 +2036,7 @@ def _soil_tab():
                 title="Monthly Soil Temperature & Moisture",
                 markers=True,
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
         else:
             st.warning("No soil climate data for this period.")
 
@@ -2113,7 +2113,7 @@ def _land_capability_section():
         if rows:
             with st.expander("Class-by-class breakdown"):
                 st.dataframe(pd.DataFrame(rows),
-                             use_container_width=True, hide_index=True)
+                             width="stretch", hide_index=True)
 
         reps = scap.reports_for_district(s["district"], limit=12)
         if reps:
@@ -2191,10 +2191,10 @@ def _mandi_tab():
     # mid-flight, so 'stop' = a short timeout + retry.
     bcol1, bcol2 = st.columns([3, 1])
     with bcol1:
-        fetch = st.button("Get Prices", use_container_width=True,
+        fetch = st.button("Get Prices", width="stretch",
                           type="primary")
     with bcol2:
-        if st.button("Clear", use_container_width=True):
+        if st.button("Clear", width="stretch"):
             st.session_state.mandi_df = None
             st.rerun()
 
@@ -2294,7 +2294,7 @@ def _mandi_tab():
             "price support for coconut farmers who make copra.")
 
     shown = label_columns(df, commodity_label)
-    st.dataframe(shown, use_container_width=True, hide_index=True,
+    st.dataframe(shown, width="stretch", hide_index=True,
                  height=400)
 
     st.download_button(
@@ -2302,7 +2302,7 @@ def _mandi_tab():
         shown.to_csv(index=False).encode("utf-8"),
         file_name=f"Mandi_{commodity_label.replace(' ', '_')}.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
 
     # --- Historical price trend (variety-wise archive, 2014+) ---
@@ -2312,7 +2312,7 @@ def _mandi_tab():
         "Monthly modal price (median across the state's reporting "
         "markets) from the daily archive - shows seasonality and the "
         "multi-year direction, to time procurement.")
-    if st.button("Show price trend", use_container_width=True):
+    if st.button("Show price trend", width="stretch"):
         try:
             from core.mandi import get_price_history, COMMODITIES
             hist = get_price_history(
@@ -2365,7 +2365,7 @@ def _mandi_tab():
     st.caption(
         "Price by variety & grade (e.g. Grade-I vs Grade-II) - the "
         "premium a better grade fetches, for sourcing & pricing.")
-    if st.button("Show variety breakdown", use_container_width=True):
+    if st.button("Show variety breakdown", width="stretch"):
         try:
             from core.mandi import get_variety_prices, COMMODITIES
             vdf = get_variety_prices(COMMODITIES[commodity_label], state)
@@ -2385,7 +2385,7 @@ def _mandi_tab():
         vper = unit_suffix(vk[0]) if vk[0] else "/qtl"
         st.caption(f"{vk[0]} · {vk[1]} · ₹{vper} "
                    "(Latest = most recent reported day per variety)")
-        st.dataframe(vdf, use_container_width=True, hide_index=True)
+        st.dataframe(vdf, width="stretch", hide_index=True)
         top = vdf.iloc[0]
         st.success(
             f"Top grade: **{top['Variety']}** at "
@@ -2469,7 +2469,7 @@ def _allied_tab():
             with st.expander(
                     "District census totals (real) & share falling in "
                     "your radius"):
-                st.dataframe(tdf, use_container_width=True,
+                st.dataframe(tdf, width="stretch",
                              hide_index=True)
 
     st.divider()
@@ -2515,7 +2515,7 @@ def _allied_tab():
         except Exception:
             ddf = None
         if ddf is not None and not ddf.empty:
-            st.dataframe(ddf, use_container_width=True, hide_index=True)
+            st.dataframe(ddf, width="stretch", hide_index=True)
             continue
 
         # 2) state-level fallback (real, latest)
@@ -2524,7 +2524,7 @@ def _allied_tab():
         except Exception:
             sdf = None
         if sdf is not None and not sdf.empty:
-            st.dataframe(sdf, use_container_width=True, hide_index=True)
+            st.dataframe(sdf, width="stretch", hide_index=True)
             st.caption("State-level figure (latest available). "
                        "District split not yet in open data.")
         else:
@@ -2560,7 +2560,7 @@ def _allied_tab():
             rows = None
         if rows is not None and not rows.empty:
             st.caption(ds["note"])
-            st.dataframe(rows, use_container_width=True, hide_index=True)
+            st.dataframe(rows, width="stretch", hide_index=True)
         else:
             st.caption(
                 ds["note"] + "  \n_Not bundled for this area yet._ "
@@ -2686,7 +2686,7 @@ def _data_confidence_panel():
 
         st.markdown("**🕒 How current is each data source?**")
         st.caption(dv.legend())
-        st.dataframe(dv.as_table(), use_container_width=True,
+        st.dataframe(dv.as_table(), width="stretch",
                      hide_index=True)
         st.caption(
             "Live = refreshes on demand; periodic = a dated official "
@@ -2710,7 +2710,7 @@ def _point_details_view():
         f"Everything the satellites know about the exact point "
         f"{lat:.6f}, {lon:.6f} - no radius. First run takes ~1 min.")
 
-    if st.button("🔎 Get Point Details", use_container_width=True,
+    if st.button("🔎 Get Point Details", width="stretch",
                  type="primary"):
         from gee.point_query import point_details
         try:
@@ -2762,7 +2762,7 @@ def _point_details_view():
             "📥 Point Details (CSV)",
             pd.DataFrame([flat]).to_csv(index=False).encode("utf-8"),
             file_name="Point_Details.csv", mime="text/csv",
-            use_container_width=True)
+            width="stretch")
 
     # --- Multiple coordinates ---
     st.divider()
@@ -2775,7 +2775,7 @@ def _point_details_view():
             "Coordinates", placeholder="12.9716, 77.5946\n"
             "13.3400, 77.1006", height=120)
 
-        if st.button("Analyze Points", use_container_width=True):
+        if st.button("Analyze Points", width="stretch"):
             from gee.point_query import point_core
             rows = []
             for line in txt.splitlines():
@@ -2799,12 +2799,12 @@ def _point_details_view():
 
         mp = st.session_state.get("multi_points_df")
         if mp is not None and not mp.empty:
-            st.dataframe(mp, use_container_width=True, hide_index=True)
+            st.dataframe(mp, width="stretch", hide_index=True)
             st.download_button(
                 "📥 Points Table (CSV)",
                 mp.to_csv(index=False).encode("utf-8"),
                 file_name="Points_Details.csv", mime="text/csv",
-                use_container_width=True)
+                width="stretch")
 
 
 def _irrigation_tab():
@@ -3001,7 +3001,7 @@ def _shc_section():
 
     st.write("**Micronutrient deficiency (% of samples)**")
     micro_df = _shc_micro_df(summary)
-    st.dataframe(micro_df, use_container_width=True, hide_index=True)
+    st.dataframe(micro_df, width="stretch", hide_index=True)
 
     with st.expander("🧮 Fertiliser guidance for a target crop "
                      "(soil-test based)"):
@@ -3020,7 +3020,7 @@ def _shc_section():
                  "Adjust": f"x{r['factor']}",
                  f"Suggested ({g['unit']})": r["adjusted"]}
                 for r in g["rows"]])
-            st.dataframe(gdf, use_container_width=True,
+            st.dataframe(gdf, width="stretch",
                          hide_index=True)
             for n in g["notes"]:
                 st.markdown(f"- {n}")

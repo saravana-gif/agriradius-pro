@@ -50,15 +50,15 @@ def _kit_tab(a, lang, mtime):
     except share.ShareError as e:
         st.error(str(e))
         return
-    st.image(png, use_container_width=True)
+    st.image(png, width="stretch")
     c1, c2 = st.columns(2)
     c1.download_button("⬇️ Card (PNG)", png, file_name=f"{a['alert_id']}"
                        f"-{k.lang}.png", mime="image/png",
                        key=f"dl-{a['alert_id']}-{lang}",
-                       use_container_width=True)
+                       width="stretch")
     if k.shareable:
         c2.link_button("📲 Share on WhatsApp", k.wa_url,
-                       use_container_width=True)
+                       width="stretch")
         if st.button("✅ I shared this", key=f"sh-{a['alert_id']}-{lang}"):
             store.add_alert_event(a["alert_id"], "shared", _actor(),
                                   {"lang": k.lang})
@@ -143,7 +143,7 @@ def alerts_page():
                          "met": "yes" if c[4] else "no"}
                         for part in ("all", "any") for c in tr[part]]
                 st.dataframe(pd.DataFrame(rows), hide_index=True,
-                             use_container_width=True)
+                             width="stretch")
                 st.caption("Data: " + json.dumps(json.loads(
                     a["vintage_json"])) + f" · rule {a['rule_id']} "
                     f"({a['rule_hash']}) · code {a['git_sha']}")

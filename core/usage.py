@@ -180,7 +180,7 @@ def health_panel():
                 dd = _pd.Series(q["daily"]).sort_index()
                 dd.index = _pd.to_datetime(dd.index)
                 st.bar_chart(dd, height=120)
-        if st.button("↻ Refresh usage", use_container_width=True):
+        if st.button("↻ Refresh usage", width="stretch"):
             st.session_state.ee_quota_nonce = \
                 st.session_state.get("ee_quota_nonce", 0) + 1
             st.rerun()
@@ -220,7 +220,7 @@ def health_panel():
                     "map to force new tokens.")
 
         if st.button("Check Earth Engine now",
-                     use_container_width=True):
+                     width="stretch"):
             try:
                 import ee
                 from gee.auth import initialize

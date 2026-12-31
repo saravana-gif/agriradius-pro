@@ -672,7 +672,7 @@ def mapview():
     # without having to nudge the opacity slider. ---
     rc1, rc2 = st.columns([1, 4])
     with rc1:
-        if st.button("🔄 Refresh map", use_container_width=True,
+        if st.button("🔄 Refresh map", width="stretch",
                      help="Rebuild every overlay with a fresh Earth "
                           "Engine token and reload the tiles"):
             # Force brand-new tile URLs, not just a map remount: a

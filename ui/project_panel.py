@@ -20,7 +20,7 @@ def project_panel():
             placeholder="e.g. Chamarajanagar Survey"
         )
 
-        if st.button("Save Project", use_container_width=True):
+        if st.button("Save Project", width="stretch"):
 
             if not name.strip():
                 st.error("Enter a project name first.")
@@ -42,7 +42,7 @@ def project_panel():
 
         selected = st.selectbox("Saved Projects", projects)
 
-        if st.button("Open Project", use_container_width=True):
+        if st.button("Open Project", width="stretch"):
 
             try:
                 data = load_project(selected)

@@ -12,6 +12,7 @@ Give it a village, a taluk, a Google Maps link, or exact coordinates, and it ret
 
 - **Land cover & cropland confidence** — Dynamic World cross-checked against ESA WorldCover/WorldCereal, with a 3-year stability test.
 - **Crop-type detection** — coconut/arecanut, banana, maize, paddy — from radar structure, red-edge indices and phenology; plus a ground-truth-trained Random-Forest classifier that improves as field data accrues.
+- **Survey numbers** (Karnataka) — tap the land or search village + number for the K-GIS outline, extent, plots, crop and irrigation. Fetched on demand; non-commercial, not for legal use.
 - **Crop cycle** — cropping intensity, sowing→peak→harvest pulse, per-village acreage and sourcing scores.
 - **Soil** — pH, organic carbon, nitrogen, texture (SoilGrids), plus real-time surface soil moisture/temperature.
 - **Live weather & drying** — current temperature, humidity, wind, rain, cloud, solar, UV, evapotranspiration + a copra/produce **drying-suitability** score, and a 16-day forecast with dry-window detection.

@@ -193,9 +193,11 @@ def _kgis_block(ftw_gdf):
             "FTW gives you the SHAPE of each field. Only the Karnataka "
             "revenue record gives it a SURVEY NUMBER - and that is the "
             "key your crop-survey data already uses. K-GIS (KSRSAC) "
-            "holds exactly that: survey number with village, taluk and "
-            "district codes. It has no public endpoint, so OneRoot "
-            "needs to request one.")
+            "holds exactly that. To see the survey number of a place, use "
+            "the **Survey numbers** page in the sidebar - it needs no "
+            "setup. The form below is only for matching a whole circle "
+            "of fields at once, which needs a bulk service that K-GIS "
+            "gives on request.")
         with st.expander("Request access - ready-to-send email"):
             st.caption(
                 f"Addressed to **{kgis.KSRSAC_SUPPORT}**, replies to "

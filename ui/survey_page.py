@@ -1,0 +1,422 @@
+"""Survey numbers page: tap the land, or search village + number.
+
+A page of its own, not a panel on the main map, because every tap
+there reruns the heavy analysis tabs. Built for a phone.
+"""
+
+import json
+
+import pandas as pd
+import streamlit as st
+
+from core import survey_numbers as sn
+
+START = (11.9261, 76.9437)          # Chamarajanagar town
+MAX_LABELS = 700
+THALAVADI = "Thalavadi (Tamil Nadu)"
+
+
+def _officer():
+    return (st.session_state.get("user") or {}).get("email", "")
+
+
+@st.cache_data(show_spinner="Loading the village list...", ttl=86400,
+               max_entries=4)
+def _villages(district):
+    from gis import admin_areas
+    name = admin_areas.find_district("karnataka", district)
+    g = admin_areas.district_villages("karnataka", name) if name else None
+    # vilcode11 equals the LGD code for every Karnataka village, and is
+    # the one the shared loader keeps.
+    if g is None or "vilcode11" not in g.columns:
+        return []
+    d = pd.DataFrame({"name": g["vilname11"].astype(str),
+                      "taluk": g["sdtname"].astype(str).str.title(),
+                      "lgd": pd.to_numeric(g["vilcode11"],
+                                           errors="coerce").fillna(0)
+                      .astype(int)})
+    d = d[d.lgd > 0].drop_duplicates("lgd").sort_values(["taluk", "name"])
+    return d.to_dict("records")
+
+
+def _select(s):
+    from shapely.geometry import shape
+    p = shape(s["outline"]).representative_point()
+    st.session_state.sv_pick = s
+    st.session_state.sv_tn = None
+    st.session_state.sv_center = (p.y, p.x)
+    st.session_state.sv_zoom = 17
+
+
+def _look_up(lat, lon):
+    """Point -> survey number (Karnataka) or village only (elsewhere)."""
+    try:
+        with st.spinner("Finding the survey number..."):
+            _select(sn.at_point(lat, lon))
+        return
+    except sn.SurveyError as e:
+        err = e
+    st.session_state.sv_pick = None
+    st.session_state.sv_tn = None
+    st.session_state.sv_center = (lat, lon)
+    st.session_state.sv_zoom = 16
+    if isinstance(err, sn.OutsideKarnataka) and _in_tamil_nadu(lat, lon):
+        st.session_state.sv_tn = {"lat": lat, "lon": lon,
+                                  "village": _near_village(lat, lon)}
+    else:
+        st.session_state.sv_msg = str(err)
+
+
+def _in_tamil_nadu(lat, lon):
+    """Not proof, only the best guess: the bundled Tamil Nadu village
+    file has no Erode district, so Thalavadi cannot be looked up in it."""
+    from gis.boundary_loader import STATE_BBOXES
+    from gis.spatial import village_at_point
+    b = STATE_BBOXES["tamilnadu"]
+    if not (b[0] <= lon <= b[2] and b[1] <= lat <= b[3]):
+        return False
+    state = (village_at_point(lat, lon) or {}).get("State", "")
+    return not state or "tamil" in state.lower()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _tn_villages():
+    """Tamil Nadu rows of the Villages sheet, active or not: `active`
+    only decides who gets alerts, and here we just want the name."""
+    from core import sheets, watched_villages as wv
+    raw = sheets.read_existing(wv.SHEET_TAB) if sheets.is_enabled() \
+        else None
+    if raw is None:
+        return []
+    raw = raw.rename(columns=lambda c: str(c).strip().lower())
+    df = wv.normalise(raw.drop(columns=["active"], errors="ignore"))
+    return df[df.state.str.contains("tamil", case=False)].to_dict("records")
+
+
+def _near_village(lat, lon):
+    """Closest listed Tamil Nadu village within 3 km, to confirm."""
+    try:
+        from core import field_reports as fr
+        d, v = fr.nearest(_tn_villages(), lat, lon)[0]
+        return v["village"] if d <= 3 else ""
+    except Exception:
+        return ""                   # only a suggestion; staff can type it
+
+
+def _gps():
+    if st.button("📍 Use my location", use_container_width=True):
+        st.session_state.sv_gps = True
+    if not st.session_state.get("sv_gps"):
+        return
+    try:
+        from streamlit_js_eval import get_geolocation
+        loc = get_geolocation()
+    except Exception:
+        loc = None
+    if loc and loc.get("coords"):
+        st.session_state.sv_gps = False
+        c = loc["coords"]
+        _look_up(c["latitude"], c["longitude"])
+        st.rerun()
+    st.caption("Waiting for the phone's location - allow it when asked.")
+
+
+def _search():
+    """Village + number search. Returns the opened village, if any."""
+    c1, c2 = st.columns(2)
+    district = c1.selectbox("Area", sn.DISTRICTS + [THALAVADI])
+    if district == THALAVADI:
+        tn = {v["village"]: v for v in _tn_villages()}
+        name = c2.selectbox("Village", sorted(tn))
+        if name and st.button("Go to village", use_container_width=True):
+            st.session_state.sv_pick = st.session_state.sv_tn = None
+            st.session_state.sv_center = (tn[name]["lat"],
+                                          tn[name]["lon"])
+            st.session_state.sv_zoom = 16
+            st.rerun()
+        return
+    rows = _villages(district)
+    if not rows:
+        _villages.clear()           # do not remember a failure all day
+        st.warning("The village list could not be loaded.")
+        return
+    taluk = c2.selectbox("Taluk", sorted({r["taluk"] for r in rows}))
+    by = {r["lgd"]: r["name"] for r in rows if r["taluk"] == taluk}
+    with st.form("sv_search"):
+        c1, c2 = st.columns([2, 1])
+        lgd = c1.selectbox("Village", list(by), format_func=by.get)
+        num = c2.text_input("Survey no.", placeholder="151")
+        go = st.form_submit_button("🔍 Show on map", type="primary",
+                                   use_container_width=True)
+    if go:
+        try:
+            with st.spinner("Asking K-GIS..."):
+                _select(sn.survey(sn.village_by_lgd(lgd), num))
+            st.rerun()
+        except sn.SurveyError as e:
+            st.warning(str(e))
+
+
+def _add_labels(m, features):
+    """Survey numbers printed on the map once zoomed in enough."""
+    import folium
+    from branca.element import MacroElement
+    from jinja2 import Template
+    from shapely.geometry import shape
+
+    for f in features[:MAX_LABELS]:
+        p = shape(f["geometry"]).representative_point()
+        no = f["properties"]["survey_no"]
+        folium.Marker([p.y, p.x], icon=folium.DivIcon(
+            icon_size=(40, 16), icon_anchor=(20, 8), class_name="sylab",
+            html="<div style='text-align:center;font:700 12px sans-serif;"
+                 "color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;"
+                 f"pointer-events:none'>{no}</div>")).add_to(m)
+    macro = MacroElement()
+    macro._template = Template("""
+        {% macro script(this, kwargs) %}
+        (function(){
+            var map = {{ this._parent.get_name() }};
+            function upd(){
+                var on = map.getZoom() >= 15;
+                map.getContainer().querySelectorAll('.sylab').forEach(
+                    function(e){ e.style.display = on ? '' : 'none';
+                                 e.style.pointerEvents = 'none'; });
+            }
+            map.on('zoomend', upd);
+            map.whenReady(upd);
+        })();
+        {% endmacro %}""")
+    m.add_child(macro)
+
+
+def _map():
+    import folium
+    from streamlit_folium import st_folium
+    from ui.map_engine import MapEngine
+
+    pick = st.session_state.get("sv_pick")
+    tn = st.session_state.get("sv_tn")
+    lat, lon = st.session_state.get("sv_center", START)
+    engine = MapEngine(lat, lon, zoom=st.session_state.get("sv_zoom", 13),
+                       basemap="Satellite")
+    m = engine.map
+
+    # The open village if there is one, else what is saved nearby.
+    pad = 0.03
+    gj, total = (sn.geojson(kgis_id=pick["kgis_id"]) if pick else
+                 sn.geojson(bounds=(lon - pad, lat - pad, lon + pad,
+                                    lat + pad)))
+    if gj:
+        folium.GeoJson(
+            gj, name="Survey numbers", interactive=False,
+            style_function=lambda f: {"color": "#ffd54f", "weight": 1.2,
+                                      "fillOpacity": 0.03}).add_to(m)
+        _add_labels(m, gj["features"])
+    if pick:
+        folium.GeoJson(
+            {"type": "FeatureCollection", "features": [
+                {"type": "Feature", "properties": {},
+                 "geometry": p["geometry"]} for p in pick["plots"]]},
+            interactive=False,
+            style_function=lambda f: {"color": "#ffffff", "weight": 1,
+                                      "dashArray": "4",
+                                      "fillOpacity": 0}).add_to(m)
+        folium.GeoJson(
+            {"type": "Feature", "properties": {},
+             "geometry": pick["outline"]}, interactive=False,
+            style_function=lambda f: {"color": "#ff3d00", "weight": 3,
+                                      "fillOpacity": 0.12}).add_to(m)
+    if tn:
+        folium.Marker([tn["lat"], tn["lon"]]).add_to(m)
+    for p in sn.point_labels():
+        folium.CircleMarker(
+            [p["lat"], p["lon"]], radius=6, color="#00e5ff", fill=True,
+            tooltip=f"Sy. {p['survey_no']}"
+                    f"{'/' + p['hissa'] if p['hissa'] else ''}").add_to(m)
+
+    out = st_folium(m, height=460, use_container_width=True,
+                    returned_objects=["last_clicked"], key="sv_map")
+    if gj and total > len(gj["features"]):
+        st.caption(f"Showing {len(gj['features']):,} of {total:,}.")
+    c = (out or {}).get("last_clicked")
+    if c:
+        tap = (round(c["lat"], 6), round(c["lng"], 6))
+        if tap != st.session_state.get("sv_tap"):
+            st.session_state.sv_tap = tap
+            _look_up(*tap)
+            st.rerun()
+
+
+def _load_whole(pick):
+    if sn.is_complete(pick["kgis_id"]):
+        return
+    if not st.button(f"Show all survey numbers in {pick['name']}",
+                     use_container_width=True,
+                     help="About 1-3 minutes the first time, then saved "
+                          "for everyone."):
+        return
+    bar = st.progress(0.0, "Reading the village...")
+    try:
+        sn.load_village(
+            pick, lambda n, found: bar.progress(
+                min(0.95, n / 600), f"{found} survey numbers so far..."))
+    except sn.SurveyError as e:
+        st.warning(f"{e} What was read so far is saved - press again to "
+                   "carry on.")
+        return
+    st.session_state.sv_zoom = 15
+    st.rerun()
+
+
+def _plots(pick):
+    """Plots of the number, with the hissa staff read from the RTC."""
+    known = sn.hissas(pick["kgis_id"], pick["survey_no"])
+    n = len(pick["plots"])
+    st.markdown(f"**Plots inside this number: {n}** (dashed lines)")
+    st.caption(
+        "These look like hissa plots, but K-GIS does not say which hissa "
+        "each one is. Open the RTC, match by extent, and type the hissa "
+        "here. Leave it blank if unsure.")
+    df = pd.DataFrame([{"Plot": i, "Acres": p["acres"],
+                        "Hissa": known.get(p["key"], "")}
+                       for i, p in enumerate(pick["plots"], 1)])
+    with st.form(f"sv_h_{pick['kgis_id']}_{pick['survey_no']}"):
+        new = st.data_editor(
+            df, hide_index=True, use_container_width=True,
+            disabled=["Plot", "Acres"], height=min(400, 38 * (n + 1) + 3))
+        if st.form_submit_button("💾 Save hissa numbers"):
+            try:
+                changed = 0
+                for p, h in zip(pick["plots"], new["Hissa"]):
+                    h = str(h or "").strip()
+                    if h != known.get(p["key"], ""):
+                        lat, lon = map(float, p["key"].split(","))
+                        sn.save_label(
+                            pick["survey_no"], h, pick["kgis_id"],
+                            p["key"], pick["name"], lat=lat, lon=lon,
+                            officer=_officer())
+                        changed += 1
+                st.success(f"Saved {changed} hissa number(s).")
+            except sn.SurveyError as e:
+                st.warning(str(e))
+    st.link_button("Open the official RTC site", sn.RTC_URL)
+
+
+CROPS = [("cropland", "Farmland"), ("coconut_arecanut",
+                                   "Coconut / arecanut"),
+         ("banana", "Banana"), ("maize", "Maize / rainy-season crop"),
+         ("paddy", "Paddy")]
+
+
+def _crop_check(geometry, lat, lon, acres, district, key):
+    """Satellite crop + irrigation for one piece of land, on request."""
+    from config import AVAILABLE_YEARS, DEFAULT_YEAR
+    st.markdown("#### Crop and irrigation")
+    year = st.selectbox("Year", AVAILABLE_YEARS,
+                        index=AVAILABLE_YEARS.index(DEFAULT_YEAR))
+    slot = f"sv_crop_{key}_{year}"
+    if st.button("🛰 Check this land", use_container_width=True):
+        st.session_state[slot] = True
+    if not st.session_state.get(slot):
+        return
+    from gee import survey_land as sl
+    gj = json.dumps(geometry, sort_keys=True)
+    args = (round(lat, 5), round(lon, 5), 0.0, year, gj)
+    try:
+        from gee.auth import initialize
+        initialize()
+        crops = sl.crop_acres(*args)
+        water = sl.irrigation_acres(*args, district)
+    except Exception as e:
+        from core import usage
+        st.warning(usage.friendly(e) or
+                   f"The satellite check failed: {type(e).__name__}.")
+        return
+    st.dataframe(pd.DataFrame(
+        [{"Signal": label, "Acres": crops[k],
+          "% of land": round(100 * crops[k] / acres) if acres else 0}
+         for k, label in CROPS]
+        + [{"Signal": "Irrigated (green in summer)",
+            "Acres": water["summer_green"],
+            "% of land": round(100 * water["summer_green"] / acres)
+            if acres else 0},
+           {"Signal": "Irrigated (2+ methods agree)",
+            "Acres": water["two_methods"],
+            "% of land": round(100 * water["two_methods"] / acres)
+            if acres else 0}]), hide_index=True, use_container_width=True)
+    st.caption("Satellite estimate, not a record. Rows can overlap and "
+               "need not add up. Turmeric and chilli are not detected yet.")
+    if acres < sl.SMALL_AC:
+        st.warning("This land is under 1 acre. Neighbouring fields affect "
+                   "the result, so check it on the ground.")
+
+
+def _card(pick):
+    from shapely.geometry import shape
+    p = shape(pick["outline"]).representative_point()
+    st.subheader(f"Survey no. {pick['survey_no']}, {pick['name']}")
+    c1, c2 = st.columns([1, 2])
+    c1.metric("Mapped extent", f"{pick['acres']:.2f} ac")
+    c2.markdown(f"Hobli: **{pick['hobli']}**  \nTaluk: **{pick['taluk']}** "
+                f" \nDistrict: **{pick['district']}**")
+    st.link_button("🧭 Directions",
+                   "https://www.google.com/maps/dir/?api=1&destination="
+                   f"{p.y:.6f},{p.x:.6f}")
+    _load_whole(pick)
+    _crop_check(pick["outline"], p.y, p.x, pick["acres"],
+                pick["district"], f"{pick['kgis_id']}_{pick['survey_no']}")
+    _plots(pick)
+
+
+def _tn_card(tn):
+    from shapely.geometry import Point, mapping
+    st.subheader("Tamil Nadu" + (f", near {tn['village']}"
+                                 if tn.get("village") else ""))
+    st.info("Tamil Nadu has no open survey-number service, so the app "
+            "cannot fill this in. Look it up in the official viewer (it "
+            "asks you to sign in), then save it here for this spot.")
+    st.link_button("Open Tamil Nilam GI Viewer", sn.TN_VIEWER_URL)
+    st.caption(f"This spot: {tn['lat']:.6f}, {tn['lon']:.6f}")
+    with st.form("sv_tn_form", clear_on_submit=True):
+        village = st.text_input("Village", value=tn.get("village", ""))
+        c1, c2 = st.columns(2)
+        no = c1.text_input("Survey no.")
+        sub = c2.text_input("Sub-division no.")
+        if st.form_submit_button("💾 Save for this spot", type="primary"):
+            try:
+                sn.save_label(no, sub, village=village.strip()[:60],
+                              state="Tamil Nadu", lat=tn["lat"],
+                              lon=tn["lon"], officer=_officer())
+                st.success("Saved. It appears on the map as a blue dot.")
+            except sn.SurveyError as e:
+                st.warning(str(e))
+    # 30 m circle = 0.7 acre, about 28 satellite pixels.
+    lat, lon = tn["lat"], tn["lon"]
+    from pyproj import Transformer
+    from shapely.ops import transform
+    fwd = Transformer.from_crs(4326, 32643, always_xy=True).transform
+    back = Transformer.from_crs(32643, 4326, always_xy=True).transform
+    circle = Point(*fwd(lon, lat)).buffer(30)
+    st.caption("The check below covers a 30 m circle around this spot.")
+    _crop_check(mapping(transform(back, circle)), lat, lon,
+                circle.area / sn.SQM_PER_ACRE, "Erode",
+                f"tn_{lat:.5f}_{lon:.5f}")
+
+
+def survey_page():
+    st.title("🧾 Survey numbers")
+    st.caption("Tap the land on the map, or search by village and number.")
+    msg = st.session_state.pop("sv_msg", None)
+    if msg:
+        st.warning(msg)
+    _gps()
+    with st.expander("Search by village and survey number"):
+        _search()
+    _map()
+    if st.session_state.get("sv_pick"):
+        _card(st.session_state.sv_pick)
+    elif st.session_state.get("sv_tn"):
+        _tn_card(st.session_state.sv_tn)
+    st.divider()
+    st.caption(sn.DISCLAIMER)

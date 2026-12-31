@@ -602,6 +602,30 @@ def mapview():
         except Exception as e:
             st.warning(f"Could not load the coconut survey layer: {e}")
 
+    if vis.get("survey_numbers"):
+
+        # Draws only what is already saved: the map never sweeps K-GIS.
+        try:
+            from core import survey_numbers as sn
+            from core.field_boundaries import _bbox
+
+            gj, total = sn.geojson(bounds=_bbox(
+                float(st.session_state.lat), float(st.session_state.lon),
+                float(st.session_state.get("radius", 10))))
+            if gj:
+                engine.add_choropleth(
+                    gj, "Survey numbers", fill_opacity=0.08,
+                    tooltip_aliases=["Survey number", "Extent"])
+                st.caption(
+                    f"{len(gj['features']):,} of {total:,} saved survey "
+                    f"numbers drawn. {sn.DISCLAIMER}")
+            else:
+                st.caption("No survey numbers opened in this area yet.")
+            st.page_link("pages/3_Survey_numbers.py",
+                         label="Open the Survey numbers page", icon="🧾")
+        except Exception as e:
+            st.warning(f"Could not load the survey numbers layer: {e}")
+
     if vis.get("field_parcels"):
 
         try:

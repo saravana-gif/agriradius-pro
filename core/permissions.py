@@ -125,6 +125,13 @@ def get(email):
     return None
 
 
+def is_disabled(email):
+    """True if an admin switched this address off. get() returns None
+    both for these and for people who were never listed."""
+    email = _clean(email)
+    return any(r["email"] == email and not r["active"] for r in _load())
+
+
 def list_all():
     return [dict(r) for r in sorted(_load(),
                                     key=lambda x: x["email"])]

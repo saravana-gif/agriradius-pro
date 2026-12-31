@@ -210,7 +210,9 @@ def main(argv=None):
             print(f"== {name} ==", file=sys.stderr)
             raw = pull(uuid, key, a.state, a.max_pages)
         except Exception as e:
-            print(f"  failed: {e}", file=sys.stderr)
+            # the error text holds the full URL, key included
+            print("  failed: " + str(e).replace(key, "***"),
+                  file=sys.stderr)
             continue
         rows, meta = _aggregate(raw)
         meta["resource"] = name

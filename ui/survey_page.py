@@ -47,6 +47,7 @@ def _select(s):
     st.session_state.sv_tn = None
     st.session_state.sv_center = (p.y, p.x)
     st.session_state.sv_zoom = 17
+    st.session_state.sv_point = None
 
 
 def _look_up(lat, lon):
@@ -54,6 +55,7 @@ def _look_up(lat, lon):
     try:
         with st.spinner("Finding the survey number..."):
             _select(sn.at_point(lat, lon))
+        st.session_state.sv_point = (lat, lon)
         return
     except sn.SurveyError as e:
         err = e
@@ -120,6 +122,24 @@ def _gps():
         _look_up(c["latitude"], c["longitude"])
         st.rerun()
     st.caption("Waiting for the phone's location - allow it when asked.")
+
+
+def _paste():
+    """A Google Maps link or coordinates -> the same as a tap."""
+    with st.form("sv_paste", border=False):
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        text = c1.text_input("Google Maps link or coordinates",
+                             placeholder="11.9261, 76.9437")
+        go = c2.form_submit_button("Find", type="primary", width="stretch")
+    if go:
+        from core.location import parse_location
+        hit = parse_location(text)
+        if not hit:
+            st.warning("No location found in that. Paste a Google Maps "
+                       "link, or coordinates like 11.9261, 76.9437.")
+            return
+        _look_up(*hit)
+        st.rerun()
 
 
 def _search():
@@ -238,6 +258,8 @@ def _map():
                     f"{'/' + p['hissa'] if p['hissa'] else ''}").add_to(m)
 
     out = st_folium(m, height=460, use_container_width=True,
+                    center=(lat, lon),
+                    zoom=st.session_state.get("sv_zoom", 13),
                     returned_objects=["last_clicked"], key="sv_map")
     if gj and total > len(gj["features"]):
         st.caption(f"Showing {len(gj['features']):,} of {total:,}.")
@@ -302,7 +324,6 @@ def _plots(pick):
                 st.success(f"Saved {changed} hissa number(s).")
             except sn.SurveyError as e:
                 st.warning(str(e))
-    st.link_button("Open the official RTC site", sn.RTC_URL)
 
 
 CROPS = [("cropland", "Farmland"), ("coconut_arecanut",
@@ -354,6 +375,66 @@ def _crop_check(geometry, lat, lon, acres, district, key):
                    "the result, so check it on the ground.")
 
 
+def _owner_details(survey_no, **place):
+    """Owner entries staff may see here, and the form to add one."""
+    from core.auth_gate import is_owner
+    where = {k: place.get(k) for k in ("kgis_id", "lat", "lon")}
+    rows = sn.owners(_officer(), is_owner(), survey_no=survey_no, **where)
+    if rows:
+        st.dataframe(pd.DataFrame([{
+            "Survey no.": r["survey_no"], "Hissa": r["hissa"],
+            "Owner": r["owner"], "Extent": r["extent"],
+            "Land type": r["land_type"], "Other details": r["note"],
+            "Saved by": r["officer"], "On": r["saved_at"][:10]}
+            for r in rows]), hide_index=True, width="stretch")
+    with st.expander("Add owner details", expanded=not rows):
+        with st.form("sv_owner_form", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            no = survey_no or c1.text_input("Survey no.", key="sv_o_no")
+            hissa = (c1 if survey_no else c2).text_input("Hissa no.")
+            owner = st.text_input("Owner's name", help="As in the official "
+                                  "record. Put a comma between joint "
+                                  "owners. Leave empty to delete your "
+                                  "entry for this hissa.")
+            c1, c2 = st.columns(2)
+            extent = c1.text_input("Extent", placeholder="0.10.0",
+                                   help="As the record shows it: "
+                                        "acre.gunta.anna")
+            kind = c2.selectbox("Land type",
+                                ["", "Private", "Government", "Other"])
+            note = st.text_input("Other details", placeholder="Court stay, "
+                                 "restriction, land conversion...")
+            if st.form_submit_button("💾 Save owner details",
+                                     width="stretch"):
+                try:
+                    st.session_state.sv_owner_msg = sn.save_owner(
+                        no, hissa, owner, _officer(), extent, kind, note,
+                        **place)
+                    st.rerun()
+                except sn.SurveyError as e:
+                    st.warning(str(e))
+        st.caption("Personal data. Only you and app owners can see what "
+                   "you save here. Use it for field work only.")
+    done = st.session_state.pop("sv_owner_msg", None)
+    if done:
+        st.success(f"Owner details {done}.")
+
+
+def _official_record(pick):
+    """Owner and hissa: what to pick on the state's own RTC page."""
+    st.markdown("#### Owner and hissa")
+    st.caption("The owner's name, extent and hissa list are in the "
+               "state's Bhoomi record. Sign in there, then pick:")
+    st.dataframe(pd.DataFrame([
+        ("District", pick["district"]), ("Taluk", pick["taluk"]),
+        ("Hobli", pick["hobli"]), ("Village", pick["name"]),
+        ("Survey number", str(pick["survey_no"])),
+        ("Surnoc and hissa", "Choose from the lists Bhoomi shows"),
+    ], columns=["In Bhoomi", "Choose"]), hide_index=True, width="stretch")
+    st.link_button("Open the official record (Bhoomi)", sn.RTC_URL,
+                   type="primary", width="stretch")
+
+
 def _card(pick):
     from shapely.geometry import shape
     p = shape(pick["outline"]).representative_point()
@@ -365,6 +446,10 @@ def _card(pick):
     st.link_button("🧭 Directions",
                    "https://www.google.com/maps/dir/?api=1&destination="
                    f"{p.y:.6f},{p.x:.6f}")
+    _official_record(pick)
+    lat, lon = st.session_state.get("sv_point") or (p.y, p.x)
+    _owner_details(pick["survey_no"], kgis_id=pick["kgis_id"],
+                   village=pick["name"], lat=lat, lon=lon)
     _load_whole(pick)
     _crop_check(pick["outline"], p.y, p.x, pick["acres"],
                 pick["district"], f"{pick['kgis_id']}_{pick['survey_no']}")
@@ -393,6 +478,9 @@ def _tn_card(tn):
                 st.success("Saved. It appears on the map as a blue dot.")
             except sn.SurveyError as e:
                 st.warning(str(e))
+    st.markdown("#### Owner")
+    _owner_details(None, village=tn.get("village", ""), state="Tamil Nadu",
+                   lat=tn["lat"], lon=tn["lon"])
     # 30 m circle = 0.7 acre, about 28 satellite pixels.
     lat, lon = tn["lat"], tn["lon"]
     from pyproj import Transformer
@@ -408,11 +496,16 @@ def _tn_card(tn):
 
 def survey_page():
     st.title("Survey numbers")
-    st.caption("Tap the land on the map, or search by village and number.")
+    st.caption("Tap the land on the map, paste a Google Maps location, or "
+               "search by village and number.")
+    came_from_map = st.session_state.pop("sv_go", None)
+    if came_from_map:
+        _look_up(*came_from_map)
     msg = st.session_state.pop("sv_msg", None)
     if msg:
         st.warning(msg)
     _gps()
+    _paste()
     with st.expander("Search by village and survey number"):
         _search()
     _map()

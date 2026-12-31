@@ -88,6 +88,17 @@ CREATE TABLE IF NOT EXISTS staff_label (
     village   TEXT, state TEXT, lat REAL, lon REAL,
     officer   TEXT, saved_at TEXT NOT NULL
 );
+-- Typed in by staff from the RTC. PERSONAL DATA: read it only through
+-- owners(), which limits who sees what.
+CREATE TABLE IF NOT EXISTS owner_record (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    kgis_id   TEXT, survey_no TEXT NOT NULL,
+    hissa     TEXT NOT NULL DEFAULT '',
+    owner     TEXT NOT NULL,
+    extent    TEXT, land_type TEXT, note TEXT,
+    village   TEXT, state TEXT, lat REAL, lon REAL,
+    officer   TEXT NOT NULL, saved_at TEXT NOT NULL
+);
 """
 
 
@@ -361,16 +372,21 @@ def geojson(bounds=None, kgis_id=None, limit=4000):
 
 
 # ------------------------------------------------------------- staff labels
-def save_label(survey_no, hissa="", kgis_id=None, plot_key=None,
-               village="", state="Karnataka", lat=None, lon=None,
-               officer=""):
-    """Record what staff read from the official record."""
+def _clean_label(survey_no, hissa):
     survey_no = str(survey_no or "").strip()[:20]
     hissa = str(hissa or "").strip()[:20]
     ok = r"[\w/\-*. ]+"
     if not re.fullmatch(ok, survey_no) or (
             hissa and not re.fullmatch(ok, hissa)):
         raise SurveyError("Use only letters, numbers, / and - here.")
+    return survey_no, hissa
+
+
+def save_label(survey_no, hissa="", kgis_id=None, plot_key=None,
+               village="", state="Karnataka", lat=None, lon=None,
+               officer=""):
+    """Record what staff read from the official record."""
+    survey_no, hissa = _clean_label(survey_no, hissa)
     with _db() as con:
         con.execute(
             "INSERT INTO staff_label (kgis_id, survey_no, plot_key, hissa, "
@@ -395,3 +411,63 @@ def point_labels(state="Tamil Nadu"):
         return [dict(r) for r in con.execute(
             "SELECT * FROM staff_label WHERE state=? AND lat IS NOT NULL "
             "ORDER BY id", (state,))]
+
+
+# ------------------------------------------------------------ owner details
+SPOT_DEG = 0.0003       # ~30 m: "the same spot" where no map gives an id
+
+
+def save_owner(survey_no, hissa, owner, officer, extent="", land_type="",
+               note="", kgis_id=None, village="", state="Karnataka",
+               lat=None, lon=None):
+    """Keep what one officer read in the RTC for one hissa. Saving again
+    replaces that officer's entry; an empty name deletes it. Returns
+    "saved" or "deleted"."""
+    survey_no, hissa = _clean_label(survey_no, hissa)
+    officer = str(officer or "").strip().lower()
+    if not officer:
+        raise SurveyError("Sign in first, so the entry has a name on it.")
+    owner = str(owner or "").strip()[:200]
+    with _db() as con:
+        con.execute(
+            "DELETE FROM owner_record WHERE survey_no=? AND hissa=? AND "
+            "officer=? AND " + _PLACE,
+            (survey_no, hissa, officer, *_place(kgis_id, lat, lon)))
+        if not owner:
+            return "deleted"
+        con.execute(
+            "INSERT INTO owner_record (kgis_id, survey_no, hissa, owner, "
+            "extent, land_type, note, village, state, lat, lon, officer, "
+            "saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (None if kgis_id is None else str(kgis_id), survey_no, hissa,
+             owner, str(extent or "").strip()[:40], land_type,
+             str(note or "").strip()[:300], village, state, lat, lon,
+             officer, _now()))
+    return "saved"
+
+
+_PLACE = ("((kgis_id IS NOT NULL AND kgis_id=?) OR (kgis_id IS NULL AND "
+          "? AND abs(lat-?)<? AND abs(lon-?)<?))")
+
+
+def _place(kgis_id, lat, lon):
+    spot = kgis_id is None and lat is not None and lon is not None
+    return (None if kgis_id is None else str(kgis_id), spot,
+            lat, SPOT_DEG, lon, SPOT_DEG)
+
+
+def owners(viewer, see_all=False, kgis_id=None, survey_no=None, lat=None,
+           lon=None):
+    """Owner entries for a survey number, or for a spot. Staff get their
+    own entries; see_all is for the owner role."""
+    sql = "SELECT * FROM owner_record WHERE " + _PLACE
+    args = list(_place(kgis_id, lat, lon))
+    if survey_no is not None:
+        sql += " AND survey_no=?"
+        args.append(str(survey_no))
+    if not see_all:
+        sql += " AND officer=?"
+        args.append(str(viewer or "").strip().lower())
+    with _db() as con:
+        return [dict(r) for r in con.execute(sql + " ORDER BY hissa, id",
+                                             args)]

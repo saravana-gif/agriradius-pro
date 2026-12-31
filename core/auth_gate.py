@@ -161,15 +161,14 @@ def _authorise(email):
 
     # 1. Explicit allowlist entry wins (third-party grants, role overrides,
     #    and revocations all live here).
+    if permissions.is_disabled(email):
+        _denied(
+            f"<b>{email}</b>'s access has been turned off.",
+            "Ask an admin to re-enable your account.",
+            logout=True)
+        return None
     user = permissions.get(email)
     if user:
-        if not user.get("active", True):
-            _denied(
-                f"<b>{email}</b>'s access has been turned off.",
-                "Ask an admin to re-enable your account in the People &amp; "
-                "Access panel.",
-                logout=True)
-            return None
         st.session_state["user"] = user
         return user
 

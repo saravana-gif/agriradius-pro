@@ -161,7 +161,8 @@ def page(kgis, monkeypatch):
 def test_page_search(page):
     page.run()
     assert not page.exception, page.exception
-    page.text_input[0].set_value("1/2")
+    next(t for t in page.text_input if t.label == "Survey no.").set_value(
+        "1/2")
     next(b for b in page.button if "Show on map" in b.label).click().run()
     assert not page.exception, page.exception
     assert any("Survey no. 1, Hosamalangi" in h.value
@@ -179,3 +180,49 @@ def test_page_tamil_nadu_spot(page):
     next(b for b in page.button if "Save for this spot" in b.label
          ).click().run()
     assert sn.point_labels()[0]["village"] == "Thalavadi"
+
+
+def test_owner_details_are_private(kgis):
+    a, b = "a@oneroot.farm", "b@oneroot.farm"
+    here = {"kgis_id": "25380"}
+    assert sn.save_owner("1", "2", "Owner One", a, "0.10.0", "Private",
+                         **here) == "saved"
+    sn.save_owner("1", "2", "Owner Two", b, **here)
+    mine = sn.owners(a, survey_no="1", **here)
+    assert [r["owner"] for r in mine] == ["Owner One"]
+    assert len(sn.owners("boss@oneroot.farm", True, survey_no="1",
+                         **here)) == 2
+    assert sn.owners("", survey_no="1", **here) == []
+    sn.save_owner("1", "2", "Corrected", a, **here)      # replaces own only
+    assert {r["owner"] for r in sn.owners(a, True, **here)} == {
+        "Corrected", "Owner Two"}
+    assert sn.save_owner("1", "2", "", a, **here) == "deleted"
+    assert sn.owners(a, **here) == []
+    with pytest.raises(sn.SurveyError, match="Sign in"):
+        sn.save_owner("1", "2", "X", "", **here)
+
+
+def test_owner_details_at_a_tamil_nadu_spot(kgis):
+    a = "a@oneroot.farm"
+    sn.save_owner("45", "3B", "Owner", a, state="Tamil Nadu",
+                  lat=11.78, lon=77.0)
+    assert len(sn.owners(a, lat=11.7801, lon=77.0001)) == 1
+    assert sn.owners(a, lat=11.79, lon=77.0) == []
+    assert sn.owners(a, kgis_id="25380") == []
+
+
+def test_page_paste_and_owner_form(page):
+    page.run()
+    next(t for t in page.text_input if "Google Maps" in t.label).set_value(
+        "11.9, 76.9")
+    next(b for b in page.button if b.label == "Find").click().run()
+    assert not page.exception, page.exception
+    assert any("Survey no. 1, Hosamalangi" in h.value
+               for h in page.subheader)
+    next(t for t in page.text_input if t.label == "Owner's name").set_value(
+        "Test Owner")
+    next(b for b in page.button if "Save owner" in b.label).click().run()
+    assert not page.exception, page.exception
+    assert any("saved" in s.value for s in page.success)
+    rows = sn.owners("officer@oneroot.farm", kgis_id="25380")
+    assert [r["owner"] for r in rows] == ["Test Owner"]

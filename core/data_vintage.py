@@ -65,7 +65,7 @@ VINTAGES = {
     },
     "msp": {
         "label": "Minimum Support Price (CACP / GoI)",
-        "as_of": "2025-26 season",
+        "as_of": "kharif 2026-27; copra 2027",
         "kind": "periodic",
         "note": "Announced per crop season.",
     },

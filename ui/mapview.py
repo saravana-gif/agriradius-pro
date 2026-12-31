@@ -722,6 +722,16 @@ def mapview():
         if map_data.get("zoom") is not None:
             st.session_state.map_zoom = map_data["zoom"]
 
+    # Survey number of the tapped place, else of the selected point.
+    tap = (map_data or {}).get("last_clicked")
+    if st.button("🧾 Survey number and owner details here",
+                 help="Click the land on the map first, or use the "
+                      "selected location."):
+        st.session_state.sv_go = (
+            (tap["lat"], tap["lng"]) if tap
+            else (st.session_state.lat, st.session_state.lon))
+        st.switch_page("pages/3_Survey_numbers.py")
+
     # Map click
     if (
         st.session_state.input_method == "Map Click"

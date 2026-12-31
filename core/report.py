@@ -30,8 +30,8 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-GREEN = colors.HexColor("#2e7d32")
-LIGHT = colors.HexColor("#f1f8e9")
+INK = colors.HexColor("#212721")      # Deccan Black
+LIGHT = colors.HexColor("#f2f2f2")
 
 # Wide tables are printed in full; this is only how many rows go into
 # one Table object before it is split, which keeps memory sane.
@@ -41,9 +41,9 @@ CHUNK = 45
 def _styles():
     ss = getSampleStyleSheet()
     ss.add(ParagraphStyle(
-        "H1x", parent=ss["Heading1"], textColor=GREEN))
+        "H1x", parent=ss["Heading1"], textColor=INK))
     ss.add(ParagraphStyle(
-        "H2x", parent=ss["Heading2"], textColor=GREEN))
+        "H2x", parent=ss["Heading2"], textColor=INK))
     ss.add(ParagraphStyle(
         "Small", parent=ss["Normal"], fontSize=8,
         textColor=colors.HexColor("#555555")))
@@ -54,7 +54,7 @@ def _table(data, col_widths=None, font_size=9):
     t = Table(data, colWidths=col_widths, hAlign="LEFT",
               repeatRows=1)
     t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), GREEN),
+        ("BACKGROUND", (0, 0), (-1, 0), INK),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTSIZE", (0, 0), (-1, -1), font_size),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT]),
@@ -179,9 +179,9 @@ def build_area_report(meta, landcover_df=None, crosscheck=None,
     # ---------------- Cover ----------------
     if LOGO_PATH.exists():
         story.append(Image(str(LOGO_PATH),
-                           width=3.5 * cm, height=3.5 * cm,
+                           width=5 * cm, height=2 * cm,
                            kind="proportional", hAlign="LEFT"))
-        story.append(Spacer(1, 4))
+        story.append(Spacer(1, 14))
 
     story.append(Paragraph(f"{APP_NAME} - Area Report", ss["H1x"]))
     story.append(Paragraph(
@@ -1258,7 +1258,7 @@ def build_area_report(meta, landcover_df=None, crosscheck=None,
         story.append(Spacer(1, 10))
 
         stat_style = ParagraphStyle(
-            "stat", parent=ss["Normal"], fontSize=9, textColor=GREEN)
+            "stat", parent=ss["Normal"], fontSize=9, textColor=INK)
 
         def _stat_for(mi):
             k = mi.get("kind")

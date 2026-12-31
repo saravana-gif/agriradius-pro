@@ -178,7 +178,7 @@ def _checkbacks():
 
 
 def field_report_page():
-    st.title("📝 Field report")
+    st.title("Field report")
     st.caption("30 seconds: location, what happened, save. Reports feed "
                "the crop-stage clock, the weekly portfolio and the alert "
                "hit rate.")

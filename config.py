@@ -12,7 +12,11 @@ PROJECT_ID = "agriradius"
 # --- Paths ---
 PROJECT_ROOT = Path(__file__).resolve().parent
 BOUNDARIES_DIR = PROJECT_ROOT / "boundaries"
-LOGO_PATH = PROJECT_ROOT / "assets" / "logos" / "oneroot_logo.png"
+LOGOS_DIR = PROJECT_ROOT / "assets" / "logos"
+LOGO_PATH = LOGOS_DIR / "oneroot_horizontal_orange.png"   # PDF, cards
+LOGO_SVG_PATH = LOGOS_DIR / "oneroot_horizontal_orange.svg"
+LEAF_SVG_PATH = LOGOS_DIR / "oneroot_leaf.svg"
+FAVICON_PATH = LOGOS_DIR / "oneroot_leaf.png"
 
 # --- App defaults ---
 APP_NAME = "OneRoot Ground Intel"

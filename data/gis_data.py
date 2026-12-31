@@ -33,13 +33,15 @@ from config import BOUNDARIES_DIR
 # (needs internet, so it runs on the server, not in the sandbox.)
 COVERAGE_GAPS = {
     "tamilnadu": {
+        # Thalavadi's 24 villages were added in December 2026 from
+        # gisconvert.org (Government Open Data Licence - India).
         "missing_districts": [
-            "Coimbatore", "Dharmapuri", "Dindigul", "Erode", "Karur",
+            "Coimbatore", "Dharmapuri", "Dindigul", "Erode (except Thalavadi)", "Karur",
             "Krishnagiri", "Namakkal", "The Nilgiris", "Tirupathur",
             "Tiruppur", "Vellore",
         ],
-        "villages_missing": 8644,
-        "villages_present": 9515,
+        "villages_missing": 8620,
+        "villages_present": 9539,
         "why": ("the bundled shapefile was truncated in an earlier "
                 "commit; the salvageable half is shipped as "
                 "tamilnadu.csv.xz"),
@@ -49,9 +51,8 @@ COVERAGE_GAPS = {
         # (br, ga, gj, ka, kl, mh, or, rj, sk only). Sending someone
         # to a fix that cannot fix anything is worse than admitting
         # the gap is open.
-        "fix": ("no open source for Tamil Nadu village boundaries "
-                "has been identified yet - the missing half cannot "
-                "be restored until one is"),
+        "fix": ("only Thalavadi has been filled in so far, from "
+                "gisconvert.org; the other districts are still to do"),
         # How the gap proves itself CLOSED. Once the fetcher writes
         # the full 18,159 villages the file lands near 7 MB, well
         # past the 3.6 MB salvaged half.

@@ -212,6 +212,11 @@ def is_owner(user=None):
     return user.get("role") == "owner"
 
 
+def can_see_owner_details():
+    return (identity_is_verified()
+            and current_role() in permissions.OWNER_DETAILS_ROLES)
+
+
 def identity_is_verified():
     """True if we know who is looking, not just who we assume.
 
@@ -246,11 +251,14 @@ def admin_panel():
         st.caption("Everyone with an @oneroot.farm Google account already "
                    "has full access — you don't need to add them here. Use "
                    "this to give access to an outside email, make someone an "
-                   "owner, or turn off a specific person. Changes apply live.")
+                   "owner, or turn off a specific person. Managers can also "
+                   "see the land owners' names staff save. Changes apply "
+                   "live.")
 
         with st.form("add_user", clear_on_submit=True):
             email = st.text_input("Email", placeholder="name@company.com")
-            role = st.selectbox("Role", permissions.ROLES, index=1)
+            role = st.selectbox("Role", permissions.ROLES,
+                                index=permissions.ROLES.index("analyst"))
             if st.form_submit_button("Add / update", type="primary",
                                      width="stretch"):
                 try:
@@ -271,7 +279,8 @@ def admin_panel():
             c1, c2 = st.columns([2, 1])
             with c1:
                 idx = (permissions.ROLES.index(r["role"])
-                       if r["role"] in permissions.ROLES else 2)
+                       if r["role"] in permissions.ROLES
+                       else permissions.ROLES.index("viewer"))
                 new_role = st.selectbox(
                     "Role", permissions.ROLES, index=idx,
                     key=f"role_{em}", label_visibility="collapsed")

@@ -134,16 +134,17 @@ def _index_csv(path):
 
 def district_index(state_key):
     """{district name: [minx,miny,maxx,maxy]} for a state, cached."""
-    fname = f"district_index_{state_key}.json"
-    cached = _load(fname)
-    if cached:
-        return cached
-
     from data.gis_data import get_layer
     try:
         path = get_layer(state_key, "villages")
+        # Size in the name, so a new boundary file gets a new index.
+        fname = f"district_index_{state_key}_{path.stat().st_size}.json"
     except Exception:
         return {}
+
+    cached = _load(fname)
+    if cached:
+        return cached
 
     name = path.name.lower()
     if name.endswith(".csv") or name.endswith(".csv.xz"):

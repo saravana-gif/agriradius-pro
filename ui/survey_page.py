@@ -71,8 +71,8 @@ def _look_up(lat, lon):
 
 
 def _in_tamil_nadu(lat, lon):
-    """Not proof, only the best guess: the bundled Tamil Nadu village
-    file has no Erode district, so Thalavadi cannot be looked up in it."""
+    """Not proof, only the best guess: apart from Thalavadi, the bundled
+    Tamil Nadu village file has no Erode district."""
     from gis.boundary_loader import STATE_BBOXES
     from gis.spatial import village_at_point
     b = STATE_BBOXES["tamilnadu"]
@@ -96,9 +96,28 @@ def _tn_villages():
     return df[df.state.str.contains("tamil", case=False)].to_dict("records")
 
 
-def _near_village(lat, lon):
-    """Closest listed Tamil Nadu village within 3 km, to confirm."""
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _thalavadi_villages():
+    """Thalavadi villages from the bundled boundaries: name -> point."""
+    from gis.admin_areas import district_villages
     try:
+        d = district_villages("tamilnadu", "Erode")
+    except Exception:
+        return {}
+    if d is None:
+        return {}
+    p = d.geometry.representative_point()
+    return {n: {"lat": y, "lon": x}
+            for n, y, x in zip(d["vilname11"], p.y, p.x)}
+
+
+def _near_village(lat, lon):
+    """The village on the map here, else the closest listed one in 3 km."""
+    try:
+        from gis.spatial import village_at_point
+        name = (village_at_point(lat, lon) or {}).get("Village")
+        if name:
+            return str(name)
         from core import field_reports as fr
         d, v = fr.nearest(_tn_villages(), lat, lon)[0]
         return v["village"] if d <= 3 else ""
@@ -147,7 +166,8 @@ def _search():
     c1, c2 = st.columns(2)
     district = c1.selectbox("Area", sn.DISTRICTS + [THALAVADI])
     if district == THALAVADI:
-        tn = {v["village"]: v for v in _tn_villages()}
+        tn = {**{v["village"]: v for v in _tn_villages()},
+              **_thalavadi_villages()}
         name = c2.selectbox("Village", sorted(tn))
         if name and st.button("Go to village", width="stretch"):
             st.session_state.sv_pick = st.session_state.sv_tn = None
@@ -377,13 +397,14 @@ def _crop_check(geometry, lat, lon, acres, district, key):
 
 def _owner_details(survey_no, **place):
     """Owner entries staff may see here, and the form to add one."""
-    from core.auth_gate import identity_is_verified, is_owner
+    from core.auth_gate import (can_see_owner_details,
+                                identity_is_verified)
     if not identity_is_verified():
         st.info("Owner details can be saved and seen only after signing in "
                 "with Google. Sign-in is not set up at this address.")
         return
     where = {k: place.get(k) for k in ("kgis_id", "lat", "lon")}
-    rows = sn.owners(_officer(), is_owner(), survey_no=survey_no, **where)
+    rows = sn.owners(can_see_owner_details(), survey_no=survey_no, **where)
     if rows:
         st.dataframe(pd.DataFrame([{
             "Survey no.": r["survey_no"], "Hissa": r["hissa"],
@@ -417,8 +438,8 @@ def _owner_details(survey_no, **place):
                     st.rerun()
                 except sn.SurveyError as e:
                     st.warning(str(e))
-        st.caption("Personal data. Only you and app owners can see what "
-                   "you save here. Use it for field work only.")
+        st.caption("Personal data. Once saved, only app owners and managers "
+                   "can see it. To correct your entry, save it again.")
     done = st.session_state.pop("sv_owner_msg", None)
     if done:
         st.success(f"Owner details {done}.")

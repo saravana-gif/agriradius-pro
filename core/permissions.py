@@ -21,7 +21,9 @@ import pandas as pd
 
 from config import PROJECT_ROOT
 
-ROLES = ("owner", "analyst", "viewer")
+ROLES = ("owner", "manager", "analyst", "viewer")
+# Who may read the land owners' names staff save.
+OWNER_DETAILS_ROLES = ("owner", "manager")
 
 USERS_SHEET = "Users"
 USERS_COLUMNS = ["email", "name", "role", "active", "added_at"]

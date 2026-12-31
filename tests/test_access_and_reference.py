@@ -42,3 +42,17 @@ def test_identity_needs_a_real_sign_in(monkeypatch):
                           "a@oneroot.farm"}, True)):
         Ctx.headers = headers
         assert auth_gate.identity_is_verified() is ok, headers
+
+
+def test_thalavadi_villages_are_on_the_map():
+    from gis.spatial import village_at_point
+    v = village_at_point(11.7800, 77.0000)
+    assert v["Taluk"] == "Thalavadi" and v["District"] == "Erode"
+    assert "KARNATAKA" in village_at_point(11.9261, 76.9437)["State"].upper()
+
+
+def test_district_list_follows_a_new_boundary_file(tmp_path, monkeypatch):
+    from gis import admin_areas
+    monkeypatch.setattr(admin_areas, "CACHE", tmp_path)
+    (tmp_path / "district_index_tamilnadu.json").write_text('{"Old": [1]}')
+    assert "Erode" in admin_areas.list_districts("tamilnadu")

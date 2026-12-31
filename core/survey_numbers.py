@@ -456,18 +456,16 @@ def _place(kgis_id, lat, lon):
             lat, SPOT_DEG, lon, SPOT_DEG)
 
 
-def owners(viewer, see_all=False, kgis_id=None, survey_no=None, lat=None,
-           lon=None):
-    """Owner entries for a survey number, or for a spot. Staff get their
-    own entries; see_all is for the owner role."""
+def owners(allowed, kgis_id=None, survey_no=None, lat=None, lon=None):
+    """Owner entries for a survey number, or for a spot. `allowed` is
+    auth_gate.can_see_owner_details(): without it nothing is returned."""
+    if not allowed:
+        return []
     sql = "SELECT * FROM owner_record WHERE " + _PLACE
     args = list(_place(kgis_id, lat, lon))
     if survey_no is not None:
         sql += " AND survey_no=?"
         args.append(str(survey_no))
-    if not see_all:
-        sql += " AND officer=?"
-        args.append(str(viewer or "").strip().lower())
     with _db() as con:
         return [dict(r) for r in con.execute(sql + " ORDER BY hissa, id",
                                              args)]

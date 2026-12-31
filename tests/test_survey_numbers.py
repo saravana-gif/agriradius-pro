@@ -188,16 +188,13 @@ def test_owner_details_are_private(kgis):
     assert sn.save_owner("1", "2", "Owner One", a, "0.10.0", "Private",
                          **here) == "saved"
     sn.save_owner("1", "2", "Owner Two", b, **here)
-    mine = sn.owners(a, survey_no="1", **here)
-    assert [r["owner"] for r in mine] == ["Owner One"]
-    assert len(sn.owners("boss@oneroot.farm", True, survey_no="1",
-                         **here)) == 2
-    assert sn.owners("", survey_no="1", **here) == []
+    assert len(sn.owners(True, survey_no="1", **here)) == 2
+    assert sn.owners(False, survey_no="1", **here) == []
     sn.save_owner("1", "2", "Corrected", a, **here)      # replaces own only
-    assert {r["owner"] for r in sn.owners(a, True, **here)} == {
+    assert {r["owner"] for r in sn.owners(True, **here)} == {
         "Corrected", "Owner Two"}
     assert sn.save_owner("1", "2", "", a, **here) == "deleted"
-    assert sn.owners(a, **here) == []
+    assert [r["owner"] for r in sn.owners(True, **here)] == ["Owner Two"]
     with pytest.raises(sn.SurveyError, match="Sign in"):
         sn.save_owner("1", "2", "X", "", **here)
 
@@ -206,9 +203,9 @@ def test_owner_details_at_a_tamil_nadu_spot(kgis):
     a = "a@oneroot.farm"
     sn.save_owner("45", "3B", "Owner", a, state="Tamil Nadu",
                   lat=11.78, lon=77.0)
-    assert len(sn.owners(a, lat=11.7801, lon=77.0001)) == 1
-    assert sn.owners(a, lat=11.79, lon=77.0) == []
-    assert sn.owners(a, kgis_id="25380") == []
+    assert len(sn.owners(True, lat=11.7801, lon=77.0001)) == 1
+    assert sn.owners(True, lat=11.79, lon=77.0) == []
+    assert sn.owners(True, kgis_id="25380") == []
 
 
 def test_owner_form_hidden_without_a_real_sign_in(page):
@@ -234,5 +231,15 @@ def test_page_paste_and_owner_form(page, monkeypatch):
     next(b for b in page.button if "Save owner" in b.label).click().run()
     assert not page.exception, page.exception
     assert any("saved" in s.value for s in page.success)
-    rows = sn.owners("officer@oneroot.farm", kgis_id="25380")
+    rows = sn.owners(True, kgis_id="25380")
     assert [r["owner"] for r in rows] == ["Test Owner"]
+
+    def shown():
+        return any("Test Owner" in d.value.to_string()
+                   for d in page.dataframe)
+    for role, sees in (("analyst", False), ("viewer", False),
+                       ("manager", True), ("owner", True)):
+        monkeypatch.setattr(auth_gate, "current_role", lambda r=role: r)
+        page.run()
+        assert not page.exception, page.exception
+        assert shown() is sees, role

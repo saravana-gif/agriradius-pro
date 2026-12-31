@@ -1,12 +1,18 @@
 # OneRoot AgriRadius Pro - app configuration.
 # secrets.toml (API keys, service account) is separate and gitignored.
 
+# OneRoot brand: Sunset, Deccan Black, White. The rest is in ui/brand.py.
 [theme]
-primaryColor = "#16A34A"
-backgroundColor = "#F5F8FB"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F172A"
-font = "sans serif"
+base = "light"
+primaryColor = "#FF7F00"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F2F2"
+textColor = "#212721"
+linkColor = "#212721"
+borderColor = "#DEDFDC"
+baseRadius = "small"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Fraunces:https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..600&display=swap"
 
 [server]
 maxUploadSize = 50

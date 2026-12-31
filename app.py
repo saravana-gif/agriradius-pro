@@ -1,16 +1,17 @@
 import streamlit as st
 
-from config import APP_NAME
+from config import APP_NAME, FAVICON_PATH
 
 # Must be the first Streamlit command
 st.set_page_config(
     page_title=APP_NAME,
-    page_icon="🌾",
+    page_icon=str(FAVICON_PATH),
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
 from core.auth_gate import require_password
+from ui import brand
 from gee.auth import initialize
 from utils.state import initialize_state
 from ui.dashboard import dashboard
@@ -74,6 +75,7 @@ def _boundary_bootstrap():
 
 
 _boundary_bootstrap()
+brand.apply()
 
 # Shared-password gate (only active if APP_PASSWORD is set in secrets).
 if not require_password():

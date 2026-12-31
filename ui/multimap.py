@@ -294,15 +294,15 @@ _HTML = """
 <style>
   #wrap{font-family:Inter,system-ui,sans-serif;}
   #bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;}
-  .btn{background:linear-gradient(120deg,#16A34A,#0891B2);color:#fff;border:0;
+  .btn{background:#FF7F00;color:#212721;border:0;
        border-radius:9px;padding:7px 13px;cursor:pointer;font-weight:600;font-size:13px;}
-  .btn.off{background:#64748B;}
-  #hint{color:#64748B;font-size:12px;}
+  .btn.off{background:#DEDFDC;}
+  #hint{color:#5C635C;font-size:12px;}
   #grid{display:grid;gap:8px;}
   .panel{position:relative;border-radius:12px;overflow:hidden;border:1px solid #d5dee6;
          box-shadow:0 6px 18px rgba(15,23,42,.08);}
   .panel .m{width:100%;height:360px;}
-  .ovl{position:absolute;top:8px;left:8px;z-index:500;background:rgba(11,31,58,.60);
+  .ovl{position:absolute;top:8px;left:8px;z-index:500;background:rgba(33,39,33,.70);
        color:#fff;padding:6px 10px;border-radius:9px;font-size:12px;max-width:82%;
        line-height:1.25;box-shadow:0 2px 8px rgba(0,0,0,.25);}
   .ovl b{display:block;font-size:12.5px;letter-spacing:.01em;}

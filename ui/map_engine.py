@@ -9,6 +9,7 @@ from branca.element import MacroElement
 from jinja2 import Template
 
 from data.layer_registry import BASEMAPS
+from ui import brand
 
 
 class _ZoomAdaptiveStroke(MacroElement):
@@ -91,7 +92,8 @@ class MapEngine:
 
         folium.Marker(
             [self.lat, self.lon],
-            tooltip=tooltip
+            tooltip=tooltip,
+            icon=brand.pin()
         ).add_to(self.map)
 
         return self

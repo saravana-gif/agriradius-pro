@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from config import PROJECT_ROOT
+from config import LOGO_PATH, PROJECT_ROOT
 from core import rules
 from core.sources.forecast import ATTRIBUTION
 
@@ -39,6 +39,7 @@ VOICE_MAX_S = 55
 # (Kannada and Tamil words are longer - agglutinative).
 WORDS_PER_S = {"en": 2.3, "kn": 1.6, "ta": 1.6}
 
+INK = (33, 39, 33)            # Deccan Black
 SEVERITY_COLOUR = {"red": (185, 28, 28), "amber": (180, 83, 9),
                    "green": (21, 128, 61)}
 FONT_DIRS = [Path("/usr/share/fonts/truetype/noto"),
@@ -304,6 +305,15 @@ def _fit(text, lang, bold, max_w, max_h, start, smallest, spacing=1.35):
         size -= 2
 
 
+@lru_cache(maxsize=1)
+def _wordmark(width=230):
+    """The OneRoot wordmark, sized for the foot of the card."""
+    from PIL import Image
+    logo = Image.open(LOGO_PATH).convert("RGBA")
+    return logo.resize((width, round(width * logo.height / logo.width)),
+                       Image.LANCZOS)
+
+
 def card_png(k, width=1080, height=1350):
     """The share card as PNG bytes (WhatsApp-friendly 4:5)."""
     from PIL import Image, ImageDraw
@@ -332,23 +342,28 @@ def card_png(k, width=1080, height=1350):
               (113, 63, 18))
         y = band + 98
     _draw(d, (pad, y), f"{k.village} · {k.date_label}", k.lang, 34, True,
-          (30, 41, 59))
+          INK)
     y += 70
 
-    fs, fl = _fit(k.footer, k.lang, False, inner, 150, 26, 20, 1.3)
-    foot_h = int(len(fl) * fs * 1.3)
+    logo = _wordmark()
+    fs, fl = _fit(k.footer, k.lang, False, inner - logo.width - 48, 150,
+                  26, 20, 1.3)
+    foot_h = max(int(len(fl) * fs * 1.3), logo.height)
     body_h = height - y - foot_h - pad - 30
     bs, bl = _fit(k.text, k.lang, False, inner, body_h, 50, 24)
     for line in bl:
-        _draw(d, (pad, y), line, k.lang, bs, False, (15, 23, 42))
+        _draw(d, (pad, y), line, k.lang, bs, False, INK)
         y += int(bs * 1.35)
 
     fy = height - pad - foot_h
-    d.line([pad, fy - 18, width - pad, fy - 18], fill=(203, 213, 225),
+    d.line([pad, fy - 18, width - pad, fy - 18], fill=(222, 223, 220),
            width=2)
     for line in fl:
-        _draw(d, (pad, fy), line, k.lang, fs, False, (71, 85, 105))
+        _draw(d, (pad, fy), line, k.lang, fs, False, (92, 99, 92))
         fy += int(fs * 1.3)
+
+    img.paste(logo, (width - pad - logo.width, height - pad - logo.height),
+              logo)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)

@@ -99,7 +99,7 @@ def _links():
 
 
 def alerts_page():
-    st.title("📣 Alerts & share kit")
+    st.title("Alerts & share kit")
     st.caption(
         "Made every morning at 05:15 from IMD observed rain and the "
         "ECMWF forecast. A share button appears only after an "

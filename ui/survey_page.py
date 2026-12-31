@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from core import survey_numbers as sn
+from ui import brand
 
 START = (11.9261, 76.9437)          # Chamarajanagar town
 MAX_LABELS = 700
@@ -228,7 +229,8 @@ def _map():
             style_function=lambda f: {"color": "#ff3d00", "weight": 3,
                                       "fillOpacity": 0.12}).add_to(m)
     if tn:
-        folium.Marker([tn["lat"], tn["lon"]]).add_to(m)
+        folium.Marker([tn["lat"], tn["lon"]],
+                      icon=brand.pin()).add_to(m)
     for p in sn.point_labels():
         folium.CircleMarker(
             [p["lat"], p["lon"]], radius=6, color="#00e5ff", fill=True,
@@ -405,7 +407,7 @@ def _tn_card(tn):
 
 
 def survey_page():
-    st.title("🧾 Survey numbers")
+    st.title("Survey numbers")
     st.caption("Tap the land on the map, or search by village and number.")
     msg = st.session_state.pop("sv_msg", None)
     if msg:

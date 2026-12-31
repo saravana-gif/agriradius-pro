@@ -107,9 +107,9 @@ def _write(path, data, public=True):
 
 E = html.escape
 CSS = """body{font:15px/1.45 system-ui,-apple-system,"Noto Sans",sans-serif;
-margin:0;color:#0f172a;background:#f8fafc}main{max-width:760px;margin:auto;
+margin:0;color:#212721;background:#f2f2f2;border-top:6px solid #ff7f00}main{max-width:760px;margin:auto;
 padding:14px}h1{font-size:21px;margin:4px 0}h2{font-size:16px;margin:18px 0
-6px}.m{color:#475569;font-size:13px}.box{background:#fff;border:1px solid
+6px}.m{color:#5c635c;font-size:13px}.box{background:#fff;border:1px solid
 #e2e8f0;border-radius:8px;padding:10px 12px;margin:8px 0}.red{color:#b91c1c}
 .amber{color:#b45309}.green{color:#15803d}.grey{color:#64748b}table{
 border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 4px;
@@ -117,7 +117,7 @@ border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
 .d{display:inline-block;width:11px;height:11px;border-radius:6px;
 margin-right:4px;vertical-align:-1px}.d.red{background:#dc2626}
 .d.amber{background:#f59e0b}.d.green{background:#16a34a}.d.grey{
-background:#cbd5e1}a{color:#0e7490}"""
+background:#cbd5e1}a{color:#212721}"""
 
 
 def _page(title, body, updated):

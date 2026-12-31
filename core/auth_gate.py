@@ -64,18 +64,18 @@ def _native_configured():
 # ----------------------------------------------------------------------
 def _shell(inner):
     st.markdown(
-        "<div style='max-width:560px;margin:12vh auto 0;text-align:center'>"
-        "<div style='font-size:1.7rem;font-weight:800;color:#0E3D20'>"
-        "\U0001F6F0 OneRoot Ground Intel</div>" + inner + "</div>",
+        "<div style='max-width:560px;margin:12vh auto 0'>"
+        "<div class='or-frame'><div class='or-title'>Ground <em>Intel</em>"
+        "</div></div>" + inner + "</div>",
         unsafe_allow_html=True,
     )
 
 
 def _login_screen():
     _shell(
-        "<div style='color:#5B6770;margin:12px 0 4px'>Sign in with your "
+        "<div style='color:#212721;margin:12px 0 4px'>Sign in with your "
         "<b>@oneroot.farm</b> Google account to continue.</div>"
-        "<div style='color:#8A949B;font-size:.9rem'>This app is for OneRoot "
+        "<div style='color:#5C635C;font-size:.9rem'>This app is for OneRoot "
         "(ENP Farms) members only.</div>")
     c1, c2, c3 = st.columns([1, 1.2, 1])
     with c2:
@@ -85,8 +85,8 @@ def _login_screen():
 
 
 def _denied(message, detail="", logout=False):
-    _shell(f"<div style='color:#5B6770;margin:12px 0 6px'>{message}</div>"
-           f"<div style='color:#8A949B;font-size:.9rem'>{detail}</div>")
+    _shell(f"<div style='color:#212721;margin:12px 0 6px'>{message}</div>"
+           f"<div style='color:#5C635C;font-size:.9rem'>{detail}</div>")
     if logout:
         c1, c2, c3 = st.columns([1, 1, 1])
         with c2:

@@ -23,8 +23,8 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph,  # noqa: E402
                                 Spacer, HRFlowable, Table, TableStyle)
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle  # noqa
 
-GREEN = colors.HexColor("#16A34A")
-DARK = colors.HexColor("#0E3D20")
+SUNSET = colors.HexColor("#FF7F00")
+INK = colors.HexColor("#212721")
 GREY = colors.HexColor("#555555")
 
 
@@ -43,9 +43,9 @@ def inline(s):
 
 def build():
     styles = getSampleStyleSheet()
-    h1 = ParagraphStyle("h1", parent=styles["Title"], textColor=DARK,
+    h1 = ParagraphStyle("h1", parent=styles["Title"], textColor=INK,
                         fontSize=20, spaceAfter=4)
-    h2 = ParagraphStyle("h2", parent=styles["Heading2"], textColor=GREEN,
+    h2 = ParagraphStyle("h2", parent=styles["Heading2"], textColor=INK,
                         fontSize=13, spaceBefore=10, spaceAfter=4)
     body = ParagraphStyle("body", parent=styles["Normal"], fontSize=9.5,
                           leading=13, spaceAfter=3)
@@ -57,7 +57,7 @@ def build():
              Paragraph("New-user operating guide",
                        ParagraphStyle("sub", parent=body,
                                       textColor=GREY, fontSize=10)),
-             HRFlowable(width="100%", color=GREEN, thickness=1.2,
+             HRFlowable(width="100%", color=SUNSET, thickness=1.2,
                         spaceBefore=6, spaceAfter=8)]
 
     for raw in GUIDE_MD.strip().splitlines():
@@ -82,7 +82,7 @@ def build():
 
     # Data-vintage table
     story.append(Spacer(1, 8))
-    story.append(HRFlowable(width="100%", color=GREEN, thickness=1,
+    story.append(HRFlowable(width="100%", color=SUNSET, thickness=1,
                             spaceBefore=4, spaceAfter=6))
     story.append(Paragraph("How current is each data source?", h2))
     story.append(Paragraph(clean(dv.legend()), small))
@@ -95,7 +95,7 @@ def build():
                      Paragraph(clean(r["Type"]), small)])
     tbl = Table(data, colWidths=[70 * mm, 60 * mm, 35 * mm])
     tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), GREEN),
+        ("BACKGROUND", (0, 0), (-1, 0), INK),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, 0), 8.5),
